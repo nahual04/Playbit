@@ -1,5 +1,6 @@
 // Volantazo: carrera sin fin en 3D. Tiene su propio lienzo WebGL, que se libera al salir.
 import * as T from '../vendor/three-2.js';
+import { guard, rest } from './stage.js';
 import { makeRoad, makeCop, speedAt, LANES, GAS, LOSS, MAX, VIEW, lenOf, driveStars } from './road.js';
 import { vehicle, thing, block, CHUNK, KINDS } from './cars.js';
 import { heartsHtml } from './play.js';
@@ -18,9 +19,11 @@ export function playDrive({ el, seed, onScore, onEnd, onQuit }) {
     <header class="bar"><button class="round" data-do="quit" aria-label="Pausa y salir">${icon('x')}</button><span class="tag kmh"><b>0</b> km/h</span><i class="gapx"></i>${heartsHtml(LIVES)}<span class="tag pts"><b>0</b> pts</span></header>
     <div class="pops" aria-live="polite"></div><p class="how">Arrastra el auto con el dedo, toca a los lados o usa las flechas</p><b class="count" aria-live="assertive"></b></section>`, { quit: () => onQuit() });
   const box = $('.game', el), cv = $('.road', el), pops = $('.pops', el);
+  rest(); // deja libre la memoria gráfica de los menús
   try { gl = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); } catch {
     $('.how', el).textContent = 'Este juego necesita gráficos 3D y tu navegador no los tiene activados.'; return () => {};
   }
+  const gone = guard(cv, $('.how', el), () => { if (!dead) finish(); });
   const touch = matchMedia('(pointer: coarse)').matches; let dpr = Math.min(devicePixelRatio || 1, touch ? 1.75 : 2);
   gl.outputColorSpace = T.SRGBColorSpace; gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFSoftShadowMap;
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(50, 1, 0.5, 260); scene.background = new T.Color(SKY); scene.fog = new T.Fog(SKY, 75, 175);
@@ -47,7 +50,8 @@ export function playDrive({ el, seed, onScore, onEnd, onQuit }) {
   const score = n => { points = Math.max(0, Math.min(MAX, points + n)); $('.pts b', el).textContent = points; };
   const report = () => onScore?.({ score: points, correct: 0, total: 1, ms: Math.round(t * 1000) });
   const steer = d => { if (!go || over || paused()) return; const n = Math.max(0, Math.min(3, lane + d)); if (n !== lane) { lane = n; sound('whoosh'); if (!moved) { moved = true; $('.how', el).classList.add('out'); } } };
-  const paused = () => document.hidden || $('#layer').childElementCount > 0;
+  const paused = () => document.hidden || $('#layer').childElementCount > 0 || gone();
+  const finish = () => { const r = { points, correct: 0, total: 1, ms: Math.round(t * 1000), log: [], done: true, stars: driveStars(points), cans, passed, km: s / 1000 }; onEnd(r); };
 
   function crash(o, text = '¡Choque!') {
     o.gone = true; lives--; safe = 1.9; slow = 0.45; shake = calm() ? 0 : 1; const z = o.m.position.z, tint = { sedan: '#3f9a5e', sedan2: '#ff9f2e', rayas: '#7b45d6', taxi: '#ffc91f', policia: '#3b9be0', helados: '#ff8fbd', bus: '#2f7fd6' }[o.type];
@@ -57,7 +61,7 @@ export function playDrive({ el, seed, onScore, onEnd, onQuit }) {
     $('.hearts', el).outerHTML = heartsHtml(Math.max(0, lives)); $$('.hearts i', el)[lives]?.classList.add('gone'); report();
     if (lives > 0) return say(text, 'bad');
     over = 0.001; hum.stop(); say('¡Fin!', 'bad'); later(() => { blast(x, 0, 1.5, '#e5241d'); boom(1.5); shake = calm() ? 0 : 1.4; }, 260);
-    later(() => { const r = { points, correct: 0, total: 1, ms: Math.round(t * 1000), log: [], done: true, stars: driveStars(points), cans, passed, km: s / 1000 }; onEnd(r); }, 2300);
+    later(finish, 2300);
   }
   function hit(o) {
     if (o.kind === 'car') return safe > 0 ? null : crash(o);

@@ -4,7 +4,24 @@ import { state } from './store.js';
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------- sonido: [frecuencia, inicio, duración, onda, volumen, frecuencia final] ---------- */
-let ac, mute = false;
+let ac, mute = false, stale = false, beat = -1, beatAt = 0;
+const fresh = () => { try { ac?.close(); } catch { /* ya cerrado */ } ac = new (window.AudioContext || window.webkitAudioContext)(); stale = false; beatAt = 0; ac.onstatechange = () => { beatAt = 0; }; };
+/** Deja el sonido listo. El teléfono lo apaga con una llamada, otra app, el micrófono o al ir a segundo plano, y no siempre lo
+    devuelve: si está parado se reanuda, y si dice estar en marcha pero su reloj no avanza, se crea de nuevo. */
+function wake() {
+  if (!ac || ac.state === 'closed') fresh();
+  else if (ac.state === 'running') { const now = performance.now(); if (!beatAt) { beat = ac.currentTime; beatAt = now; } else if (now - beatAt > 400) { if (ac.currentTime === beat) fresh(); else { beat = ac.currentTime; beatAt = now; } } }
+  return ac.state === 'running' ? Promise.resolve() : ac.resume();
+}
+/** Con cada toque se intenta recuperar: sin un toque, el navegador puede negarse. Si ni así vuelve, el siguiente toque lo crea de nuevo. */
+function revive() {
+  if (!state.sound || !ac || silent()) return;
+  try { if (stale) fresh(); wake().catch(() => {}); const was = ac; if (ac.state !== 'running') setTimeout(() => { if (ac === was && ac.state !== 'running' && !mute) stale = true; }, 600); } catch { /* sin audio */ }
+}
+for (const e of ['pointerdown', 'pointerup', 'keydown']) document.addEventListener(e, revive, true);
+document.addEventListener('visibilitychange', () => { beatAt = 0; if (!document.hidden) revive(); });
+/** La app solo calla mientras el micrófono está encendido en pantalla. */
+const silent = () => { if (mute && !document.querySelector('.mic.on')) listening(false); return mute; };
 const arp = (fs, step, len, w = 'triangle', v = 0.13) => fs.map((f, i) => [f, i * step, len, w, v]);
 const NOTES = {
   tap: [[620, 0, 0.06, 'sine', 0.09, 880]],
@@ -25,35 +42,39 @@ const NOTES = {
   award: [...arp([784, 988, 1175, 1568], 0.08, 0.22, 'sine', 0.12), [2093, 0.36, 0.6, 'sine', 0.07], [1568, 0.36, 0.6, 'triangle', 0.08]],
 };
 export function sound(n) {
-  if (!state.sound || mute) return;
-  try {
-    ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume(); /* en iPhone el micrófono lo deja en «interrupted» */
+  if (!state.sound || silent()) return;
+  if (n === 'no') navigator.vibrate?.(60);
+  play(() => {
     for (const [f, at, len, wave, vol, to] of NOTES[n]) {
       const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
       o.type = wave; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + len);
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + len);
       o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len + 0.02);
     }
-  } catch { /* sin audio */ }
-  if (n === 'no') navigator.vibrate?.(60);
+  });
+}
+/** Suena ya o, si había que reanudar el audio, en cuanto vuelva (pero no con retraso). */
+function play(notes) {
+  const at = performance.now(), go = () => { try { if (!mute && performance.now() - at < 400) notes(); } catch { /* sin audio */ } };
+  try { const p = wake(); ac.state === 'running' ? go() : p.then(go, () => {}); } catch { /* sin audio */ }
 }
 /** Explosión: ruido filtrado que cae y un golpe grave. */
 export function boom(big = 1) {
-  if (!state.sound || mute) return;
-  try {
-    ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume(); /* en iPhone el micrófono lo deja en «interrupted» */
+  if (!state.sound || silent()) return;
+  play(() => {
     const t = ac.currentTime, len = 0.7 * big, b = ac.createBuffer(1, ac.sampleRate * len, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2;
     const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), o = ac.createOscillator(), h = ac.createGain(); n.buffer = b; f.type = 'lowpass'; f.frequency.setValueAtTime(2400, t); f.frequency.exponentialRampToValueAtTime(120, t + len); g.gain.value = 0.4;
     n.connect(f).connect(g).connect(ac.destination); o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(34, t + 0.4); h.gain.setValueAtTime(0.35, t); h.gain.exponentialRampToValueAtTime(0.001, t + 0.45); o.connect(h).connect(ac.destination); n.start(t); o.start(t); o.stop(t + 0.5);
-  } catch { /* sin audio */ }
+  });
 }
 /** Motor: start(), set(0 a 1, o -1 en pausa) y stop(). */
 export function motor() {
-  let o, g, f;
+  let o, g, f, from, on = false;
+  const build = () => { try { wake().catch(() => {}); from = ac; o = ac.createOscillator(); g = ac.createGain(); f = ac.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.value = 50; f.type = 'lowpass'; f.frequency.value = 260; g.gain.value = 0; o.connect(f).connect(g).connect(ac.destination); o.start(); } catch { o = null; } };
   return {
-    start() { if (o || !state.sound) return; try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); o = ac.createOscillator(); g = ac.createGain(); f = ac.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.value = 50; f.type = 'lowpass'; f.frequency.value = 260; g.gain.value = 0; o.connect(f).connect(g).connect(ac.destination); o.start(); } catch { o = null; } },
-    set(v) { if (!o) return; const t = ac.currentTime; g.gain.setTargetAtTime(v < 0 ? 0 : 0.05, t, 0.08); o.frequency.setTargetAtTime(48 + Math.max(0, v) * 75, t, 0.1); f.frequency.setTargetAtTime(240 + Math.max(0, v) * 420, t, 0.1); },
-    stop() { try { g?.gain.setTargetAtTime(0, ac.currentTime, 0.05); o?.stop(ac.currentTime + 0.3); } catch { /* ya parado */ } o = null; },
+    start() { if (on || !state.sound) return; on = true; build(); },
+    set(v) { if (on && from !== ac) build(); /* el audio se creó de nuevo */ if (!on || !o) return; const t = ac.currentTime; g.gain.setTargetAtTime(v < 0 ? 0 : 0.05, t, 0.08); o.frequency.setTargetAtTime(48 + Math.max(0, v) * 75, t, 0.1); f.frequency.setTargetAtTime(240 + Math.max(0, v) * 420, t, 0.1); },
+    stop() { try { g?.gain.setTargetAtTime(0, ac.currentTime, 0.05); o?.stop(ac.currentTime + 0.3); } catch { /* ya parado */ } o = null; on = false; },
   };
 }
 // Todos los botones y enlaces suenan; los que ya tienen sonido propio se excluyen
@@ -64,7 +85,7 @@ document.addEventListener('click', e => { const b = e.target.closest?.('button,a
 const tts = window.speechSynthesis;
 /** Lee un texto en español. Las lecturas automáticas respetan el ajuste de sonido; `force` es para el botón de escuchar. */
 export function speak(text, force = false) {
-  if (!tts || mute || !(force || state.sound)) return;
+  if (!tts || silent() || !(force || state.sound)) return;
   try {
     const vs = tts.getVoices(), es = vs.filter(v => /^es/i.test(v.lang)); if (vs.length && !es.length) return;
     const u = new SpeechSynthesisUtterance(text); u.voice = es.find(v => v.lang.replace('_', '-') === navigator.language) || es[0] || null; u.lang = u.voice?.lang || 'es-ES'; u.rate = 0.92;
@@ -73,7 +94,7 @@ export function speak(text, force = false) {
 }
 export const hush = () => { try { tts?.cancel(); } catch { /* sin voz */ } };
 /** Mientras se escucha al jugador la app calla del todo: su propio sonido confunde al micrófono. */
-export function listening(on) { mute = on; if (on) hush(); try { on ? ac?.suspend() : ac?.resume(); } catch { /* sin audio */ } }
+export function listening(on) { mute = on; beatAt = 0; if (on) hush(); try { (on ? ac?.suspend() : ac?.resume())?.catch(() => {}); } catch { /* sin audio */ } }
 
 /* ---------- efectos ---------- */
 const CONFETTI = ['#ffd21f', '#ff5a8a', '#4be3c1', '#c9f73a', '#5cc8ff', '#ffffff', '#ff8a3c'];

@@ -1,5 +1,6 @@
 // Escuadrón: combate aéreo sin fin en 3D. squad.js lleva la simulación; aquí se dibuja y se maneja.
 import * as T from '../vendor/three-2.js';
+import { guard, rest } from './stage.js';
 import { makeWorld, airStars, MAX_AIR, MAX_MARK } from './squad.js';
 import { craft, prize, seaTile, cloud, TILE, TILES } from './aircraft.js';
 import { makeSparks, rand } from './sparks.js';
@@ -17,9 +18,11 @@ export function playAir({ el, seed, onScore, onEnd, onQuit }) {
     <header class="bar"><button class="round" data-do="quit" aria-label="Pausa y salir">${icon('x')}</button><span class="tag clk" role="timer" aria-label="Tiempo aguantado"><b>0:00</b></span><i class="gapx"></i>${heartsHtml(LIVES)}<span class="tag kills">${icon('target')}<b>0</b></span></header>
     <div class="pops" aria-live="polite"></div><p class="how">Mueve el avión con el dedo por toda la pantalla. Dispara solo</p><b class="count" aria-live="assertive"></b></section>`, { quit: () => onQuit() });
   const cv = $('.road', el), pops = $('.pops', el);
+  rest(); // deja libre la memoria gráfica de los menús
   try { gl = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); } catch {
     $('.how', el).textContent = 'Este juego necesita gráficos 3D y tu navegador no los tiene activados.'; return () => {};
   }
+  const gone = guard(cv, $('.how', el), () => { if (!dead) finish(); });
   const touch = matchMedia('(pointer: coarse)').matches; let dpr = Math.min(devicePixelRatio || 1, touch ? 1.75 : 2);
   gl.outputColorSpace = T.SRGBColorSpace; gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFSoftShadowMap;
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(40, 1, 1, 220); scene.background = new T.Color('#2592cf');
@@ -55,7 +58,8 @@ export function playAir({ el, seed, onScore, onEnd, onQuit }) {
   /* estado */
   const w = makeWorld(seed, B), timers = [], hum = motor(), told = new Set(), wrecks = []; let want = null, go = false, dead = false, raf = 0, last = 0, shake = 0, ended = 0, sent = -1, minute = 0, pew = 0, flow = 0, roll = 0, moved = false;
   me.position.set(w.x, 0, w.z);
-  const later = (f, ms) => timers.push(setTimeout(() => !dead && f(), ms)), paused = () => document.hidden || $('#layer').childElementCount > 0;
+  const later = (f, ms) => timers.push(setTimeout(() => !dead && f(), ms)), paused = () => document.hidden || $('#layer').childElementCount > 0 || gone();
+  const finish = () => { onEnd({ points: Math.min(MAX_AIR, Math.floor(w.t)), mark: mark(), correct: 0, total: 1, ms: mark() * 100, log: [], done: true, stars: airStars(w.t), kills: w.kills }); };
   const mark = () => Math.min(MAX_MARK, Math.floor(w.t * 10)), report = () => onScore?.({ score: mark(), correct: 0, total: 1, ms: mark() * 100 });
   const say = (text, cls, o, top) => { const v = new T.Vector3(o?.x || 0, 1, o?.z || 0).project(cam), b = document.createElement('b'); b.className = cls; b.textContent = text; b.style.left = o ? Math.max(20, Math.min(80, (v.x * 0.5 + 0.5) * 100)) + '%' : '50%'; b.style.top = top || Math.max(14, (-v.y * 0.5 + 0.5) * 100 - 8) + '%'; pops.append(b); const half = b.offsetWidth / 2 + 8, W0 = pops.parentElement.clientWidth, at = b.offsetLeft; b.style.left = Math.max(half, Math.min(W0 - half, at)) + 'px'; setTimeout(() => b.remove(), 950); };
   const hearts = lost => { $('.hearts', el).outerHTML = heartsHtml(Math.max(0, w.lives)); if (lost) $$('.hearts i', el)[w.lives]?.classList.add('gone'); };
@@ -76,7 +80,7 @@ export function playAir({ el, seed, onScore, onEnd, onQuit }) {
     fire() {}, block() { sound('no'); say('¡Escudo roto!', 'fast', w); },
     hurt() { fx.blast(w.x, w.z, 0.8, '#3c8ff0'); boom(1); flash(); shake = calm() ? 0 : 1; navigator.vibrate?.(120); hearts(true); report(); if (w.lives) say('¡Te dieron!', 'bad', w); },
     item({ kind, o }) { sound('power'); say(PRIZES[kind], 'good', o); if (kind === 'vida') hearts(); },
-    end() { hum.stop(); say('¡Fin!', 'bad', null, '40%'); [0, 260, 520].forEach((ms, i) => later(() => { fx.blast(w.x + rand(-1, 1), w.z + rand(-1, 1), 1 + i * 0.3, '#3c8ff0'); boom(1.2); }, ms)); later(() => onEnd({ points: Math.min(MAX_AIR, Math.floor(w.t)), mark: mark(), correct: 0, total: 1, ms: mark() * 100, log: [], done: true, stars: airStars(w.t), kills: w.kills }), 2200); },
+    end() { hum.stop(); say('¡Fin!', 'bad', null, '40%'); [0, 260, 520].forEach((ms, i) => later(() => { fx.blast(w.x + rand(-1, 1), w.z + rand(-1, 1), 1 + i * 0.3, '#3c8ff0'); boom(1.2); }, ms)); later(finish, 2200); },
   };
 
   function step(dt) {

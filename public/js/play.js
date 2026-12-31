@@ -188,16 +188,16 @@ export function playRound({ el, game, cfg, seed, versus, onScore, onEnd, onQuit 
   const mine = navigator.languages || [navigator.language], own = mine.filter(l => /^es-[a-z]{2}$/i.test(l)), LANGS = [...new Set([...own, ...(mine.includes('es-419') ? ['es-MX'] : []), 'es-ES', 'es-MX', 'es-US'])];
   let langAt = 0, granted = false;
   function voice(q) {
-    let rec = null, tries = 0, blanks = 0, resets = 0, quiet = 0, done = false, timers = [];
+    let rec = null, tries = 0, blanks = 0, resets = 0, quiet = 0, on = false, done = false, timers = [];
     stage.innerHTML = `<div class="top">${level(q)}<h1>Di el nombre del país</h1></div><div class="flag"></div><div class="say"></div>`;
     flag($('.flag', stage), q); micState().then(p => { granted = p === 'granted'; });
     const say = $('.say', stage), later = (f, ms) => { timers.forEach(clearTimeout); timers = [setTimeout(f, ms)]; };
     /* suelta el micrófono: lo que llegue después de esta sesión se ignora. Con `keep` se va a abrir otra enseguida */
     const release = keep => {
-      timers.forEach(clearTimeout); const r = rec; rec = null; if (!r) return;
-      if (r.running) { closing = r; setTimeout(() => { if (closing === r) closing = null; }, 900); }
-      try { r.abort(); } catch { /* ya parado */ }
-      $('.mic', say)?.classList.remove('ready'); if (!keep) { listening(false); held = false; $('.mic', say)?.classList.remove('on'); }
+      timers.forEach(clearTimeout); const r = rec; rec = null;
+      if (r?.running) { closing = r; setTimeout(() => { if (closing === r) closing = null; }, 900); }
+      try { r?.abort(); } catch { /* ya parado */ }
+      $('.mic', say)?.classList.remove('ready'); if (!keep && on) { on = false; listening(false); held = false; $('.mic', say)?.classList.remove('on'); }
     };
     const finish = ok => { done = true; release(); answer(ok, { title: 'No era ese' }); };
     /* con `once` solo se escribe esta respuesta: en la siguiente se vuelve a ofrecer el micrófono */
@@ -215,7 +215,7 @@ export function playRound({ el, game, cfg, seed, versus, onScore, onEnd, onQuit 
     const heard = t => { const h = $('.heard', say); if (h) h.textContent = t; };
     function listen() {
       const r = new Speech(); let texts = [], best = '', asked = false;
-      rec = r; listening(true); held = true; heard('Preparando el micrófono'); $('.mic', say).classList.add('on');
+      rec = r; on = true; listening(true); held = true; heard('Preparando el micrófono'); $('.mic', say).classList.add('on');
       r.lang = LANGS[langAt]; r.interimResults = true; r.maxAlternatives = 5; r.continuous = false;
       const again = () => { release(true); later(() => { if (!done && open && $('.mic', say)) listen(); else { listening(false); held = false; } }, 250); };
       const stuck = why => (resets++ < 2 ? again() : typed(why, true));
