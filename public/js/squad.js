@@ -9,6 +9,8 @@ export const FOES = {
   zepelin: { hp: 130, r: 3.6, cost: 14, from: 60, drop: 1 },
 };
 export const MAX_AIR = 1000, MAX_MARK = 36000; // puntos por partida y marca de un reto (décimas de segundo)
+/** 1 punto por cada 2 segundos aguantados. */
+export const airPoints = s => Math.min(MAX_AIR, Math.floor(s / 2));
 /** Peso de enemigos por segundo: crece siempre. */
 export const pressure = t => 0.75 + t * 0.021 + t * t * 0.0001;
 export const airStars = s => (s >= 150 ? 3 : s >= 75 ? 2 : s >= 30 ? 1 : 0);

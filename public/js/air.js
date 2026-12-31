@@ -1,7 +1,7 @@
 // Escuadrón: combate aéreo sin fin en 3D. squad.js lleva la simulación; aquí se dibuja y se maneja.
 import * as T from '../vendor/three-2.js';
 import { guard, rest } from './stage.js';
-import { makeWorld, airStars, MAX_AIR, MAX_MARK, GUN_TIME } from './squad.js';
+import { makeWorld, airStars, airPoints, MAX_MARK, GUN_TIME } from './squad.js';
 import { craft, prize, seaTile, cloud, TILE, TILES } from './aircraft.js';
 import { makeSparks, rand } from './sparks.js';
 import { heartsHtml } from './play.js';
@@ -59,7 +59,7 @@ export function playAir({ el, seed, onScore, onEnd, onQuit }) {
   const w = makeWorld(seed, B), timers = [], hum = motor(), told = new Set(), wrecks = []; let want = null, go = false, dead = false, raf = 0, last = 0, shake = 0, ended = 0, sent = -1, minute = 0, pew = 0, flow = 0, roll = 0, moved = false;
   me.position.set(w.x, 0, w.z);
   const later = (f, ms) => timers.push(setTimeout(() => !dead && f(), ms)), paused = () => document.hidden || $('#layer').childElementCount > 0 || gone();
-  const finish = () => { onEnd({ points: Math.min(MAX_AIR, Math.floor(w.t)), mark: mark(), correct: 0, total: 1, ms: mark() * 100, log: [], done: true, stars: airStars(w.t), kills: w.kills }); };
+  const finish = () => { onEnd({ points: airPoints(w.t), mark: mark(), correct: 0, total: 1, ms: mark() * 100, log: [], done: true, stars: airStars(w.t), kills: w.kills }); };
   const mark = () => Math.min(MAX_MARK, Math.floor(w.t * 10)), report = () => onScore?.({ score: mark(), correct: 0, total: 1, ms: mark() * 100 });
   const say = (text, cls, o, top) => { const v = new T.Vector3(o?.x || 0, 1, o?.z || 0).project(cam), b = document.createElement('b'); b.className = cls; b.textContent = text; b.style.left = o ? Math.max(20, Math.min(80, (v.x * 0.5 + 0.5) * 100)) + '%' : '50%'; b.style.top = top || Math.max(14, (-v.y * 0.5 + 0.5) * 100 - 8) + '%'; pops.append(b); const half = b.offsetWidth / 2 + 8, W0 = pops.parentElement.clientWidth, at = b.offsetLeft; b.style.left = Math.max(half, Math.min(W0 - half, at)) + 'px'; setTimeout(() => b.remove(), 950); };
   const hearts = lost => { $('.hearts', el).outerHTML = heartsHtml(Math.max(0, w.lives)); if (lost) $$('.hearts i', el)[w.lives]?.classList.add('gone'); };
