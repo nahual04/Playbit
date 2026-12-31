@@ -92,12 +92,12 @@ export function seriesQuestions(r, level, rec = fresh) {
 }
 
 /* ---------- memoria ---------- */
-// [parejas, puntos, segundos, dibujo con palabra]
-const MEM = [[3, 60, 60], [4, 80, 75], [4, 100, 55], [6, 130, 110], [6, 170, 120, 1], [6, 190, 80], [8, 240, 130], [8, 290, 150, 1], [10, 350, 180], [10, 420, 190, 1]];
-export const memoryLevel = lv => { const [pairs, points, secs, words] = MEM[Math.min(lv, 10) - 1]; return { level: lv, pairs, points, secs, words: !!words }; };
-export function makeMemory({ pairs, words, level }, r) {
+// [parejas, puntos, segundos]
+const MEM = [[3, 60, 60], [4, 80, 75], [4, 100, 55], [6, 130, 110], [6, 170, 95], [6, 190, 80], [8, 240, 130], [8, 290, 110], [10, 350, 180], [10, 420, 150]];
+export const memoryLevel = lv => { const [pairs, points, secs] = MEM[Math.min(lv, 10) - 1]; return { level: lv, pairs, points, secs }; };
+export function makeMemory({ pairs, level }, r) {
   const its = r.shuffle(ITEMS.filter(i => i.word.length <= 8 && (level > 3 || i.tier < 3))).slice(0, pairs);
-  return r.shuffle(its.flatMap(i => [{ key: i.key, word: i.word }, { key: i.key, word: i.word, text: words }]));
+  return r.shuffle(its.flatMap(i => [{ key: i.key, word: i.word }, { key: i.key, word: i.word }]));
 }
 /** ¿Este fallo cuesta una oportunidad? Solo si se podía evitar: la segunda carta, o la pareja de la primera, ya se había volteado antes. */
 export const memoryCosts = (deck, seen, x, y) => seen.has(y) || deck.some((c, i) => i !== x && c.key === deck[x].key && seen.has(i));

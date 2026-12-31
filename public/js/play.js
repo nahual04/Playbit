@@ -358,13 +358,13 @@ export function playMemory({ el, cfg, seed, versus, onScore, onEnd, onQuit }) {
   let up = [], found = 0, misses = 0, lives = LIVES, dead = false, busy = true; const seen = new Set(), timers = new Set(), wait = (f, ms) => { const t = setTimeout(() => { timers.delete(t); f(); }, ms); timers.add(t); };
   const worth = () => memoryScore(cfg, misses);
   mount(el, `<section class="${shell('memory')}"><header class="bar"><button class="round" data-do="quit" aria-label="Salir del juego">${icon('x')}</button><h1>Parejas<small>Nivel ${cfg.level}</small></h1><span class="tag got">${icon('cards')}<b>0/${cfg.pairs}</b></span>${heartsHtml(lives)}<span class="tag pts"><b>${worth()}</b> pts</span></header>${timeHtml}
-    <div class="memo" style="--a:${a};--b:${b}">${deck.map((c, i) => `<button class="mc up" style="--i:${i}" data-do="flip" data-v="${i}"><span><i class="bk">${icon('star')}</i><i class="fr">${c.text ? `<b class="${c.word.length > 6 ? 'long' : ''}">${esc(c.word.toUpperCase())}</b>` : img(c.key, 192)}</i></span></button>`).join('')}</div><p class="tip" aria-live="polite">Fíjate bien en dónde está cada una</p></section>`,
+    <div class="memo" style="--a:${a};--b:${b}">${deck.map((c, i) => `<button class="mc up" style="--i:${i}" data-do="flip" data-v="${i}"><span><i class="bk">${icon('star')}</i><i class="fr">${img(c.key, 192)}</i></span></button>`).join('')}</div><p class="tip" aria-live="polite">Fíjate bien en dónde está cada una</p></section>`,
     { quit: () => onQuit(), flip: v => flip(+v) });
   const cards = $$('.mc', el), tip = $('.tip', el);
   const show = (i, on) => { cards[i].classList.toggle('up', on); cards[i].setAttribute('aria-label', `Carta ${i + 1}, ${on ? deck[i].word : 'boca abajo'}`); };
   const clk = countdown({ paused: () => !versus && (document.hidden || $('#layer').childElementCount > 0), onTick: (l, t) => paintTime(el, l, t, x => clock(Math.ceil(x / 1000) * 1000)), onEnd: () => finish(false, '¡Se acabó el tiempo!') });
   paintTime(el, cfg.secs * 1000, cfg.secs * 1000, clock); cards.forEach((_, i) => show(i, true));
-  wait(() => { cards.forEach((_, i) => show(i, false)); sound('whoosh'); tip.textContent = cfg.words ? 'Une cada dibujo con su palabra' : 'Busca dos iguales'; busy = false; clk.start(cfg.secs); }, 1200 + cfg.pairs * 260);
+  wait(() => { cards.forEach((_, i) => show(i, false)); sound('whoosh'); tip.textContent = 'Busca dos iguales'; busy = false; clk.start(cfg.secs); }, 1200 + cfg.pairs * 260);
   function flip(i) {
     if (dead || busy || up.includes(i) || cards[i].classList.contains('ok')) return;
     show(i, true); up.push(i); sound('key'); if (up.length < 2) return;

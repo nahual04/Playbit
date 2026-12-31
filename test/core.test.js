@@ -90,7 +90,7 @@ test('parejas: cada dibujo sale dos veces y los puntos crecen', () => {
     const m = memoryLevel(lv), d = c.memoryDeck(m, 'x'); assert.ok(m.points > prev && m.points <= 900 && m.pairs <= 10); prev = m.points;
     assert.equal(d.length, m.pairs * 2); assert.deepEqual(d, c.memoryDeck(m, 'x'));
     for (const x of d) assert.equal(d.filter(y => y.key === x.key).length, 2);
-    if (m.words) assert.equal(d.filter(x => x.text).length, m.pairs);
+    assert.ok(d.every(x => !x.text), 'solo dibujos');
     assert.equal(memoryScore(m, 0), m.points); assert.ok(memoryScore(m, 99) > 0); assert.equal(memoryStars(m, 0), 3);
   }
 });
