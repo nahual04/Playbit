@@ -154,6 +154,7 @@ test('Escuadrón: mismas oleadas para la misma semilla y cada vez más enemigos'
   assert.ok(w.over && w.kills > 5 && w.lives === 0); assert.equal(run().t, w.t); assert.deepEqual([0, 30, 75, 150].map(airStars), [0, 1, 2, 3]);
   assert.deepEqual([0, 1.9, 2, 61, 1e6].map(airPoints), [0, 0, 1, 30, 1000]);
   const g = makeWorld('z', B), tick = s => { for (let i = 0; i < s * 60; i++) { g.safe = 9; g.items = []; g.tick(1 / 60, null); } }; g.gun = GUN_TOP; g.boost = GUN_TIME; tick(GUN_TIME - 0.5); assert.equal(g.gun, GUN_TOP); tick(1); assert.equal(g.gun, GUN_TOP - 1); tick(GUN_TIME * GUN_TOP); assert.equal(g.gun, 1);
+  const p = makeWorld('i', B); p.safe = 9; p.items = [{ kind: 'escudo', id: 0, x: p.x + 3, z: p.z - 3 }]; for (let i = 0; i < 60; i++) p.tick(1 / 60, null); assert.equal(p.items[0].x, p.x + 3, 'los premios caen rectos, no siguen al avión');
   const d = Array.from({ length: 40 }, (_, i) => makeSquad(i).until(180)).flat().filter(o => o.drop), many = k => d.filter(o => o.drop === k).length; assert.ok(many('vida') > 0 && many('vida') < many('escudo') && many('escudo') < many('mejora'));
 });
 

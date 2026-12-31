@@ -40,7 +40,6 @@ export function playAir({ el, seed, onScore, onEnd, onQuit }) {
   const o3 = new T.Object3D(), many = (geo, color, n, top) => { const m = new T.InstancedMesh(geo, new T.MeshBasicMaterial({ color, depthTest: !top }), n); m.frustumCulled = false; m.count = 0; m.renderOrder = top; scene.add(m); return m; };
   const mine = many(new T.BoxGeometry(0.2, 0.2, 1.25), '#fff06a', 160, 0), theirs = many(new T.IcosahedronGeometry(0.48, 1), '#ff2467', 400, 3), core = many(new T.IcosahedronGeometry(0.25, 1), '#ffffff', 400, 4);
   const lay = (m, l, y, turn) => { const n = Math.min(l.length, m.instanceMatrix.count); m.count = n; for (let i = 0; i < n; i++) { const b = l[i]; o3.position.set(b.x, y, b.z); o3.rotation.set(0, turn ? Math.atan2(b.vx, b.vz) : 0, 0); o3.updateMatrix(); m.setMatrixAt(i, o3.matrix); } m.instanceMatrix.needsUpdate = true; };
-  const lane = new T.MeshBasicMaterial({ color: '#ff3b5c', transparent: true, opacity: 0.35, depthWrite: false }), strip = new T.PlaneGeometry(1, 1); // aviso de por dónde bajará un jet
 
   const walls = [0, 1].map(() => { const m = new T.Mesh(new T.PlaneGeometry(120, 160), new T.MeshBasicMaterial({ color: '#0c2a4d', transparent: true, opacity: 0.42, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.y = -1.5; m.renderOrder = 2; scene.add(m); return m; }); // sombrea lo que queda fuera
 
@@ -68,10 +67,9 @@ export function playAir({ el, seed, onScore, onEnd, onQuit }) {
   const ON = {
     foe({ o }) {
       o.m = craft(o.type); o.m.rotation.y = Math.PI; scene.add(o.m);
-      if (o.type === 'jet') { o.w = new T.Mesh(strip, lane); o.w.rotation.x = -Math.PI / 2; o.w.scale.set(1.5, B.bot - B.top + 8, 1); o.w.renderOrder = 1; scene.add(o.w); }
       if (o.type === 'zepelin') { say('¡Zepelín!', 'bad', null, '34%'); sound('siren'); } else if (NEWS[o.type] && !told.has(o.type)) { told.add(o.type); say(NEWS[o.type], 'bad', null, '30%'); }
     },
-    gone({ o }) { if (o.m) scene.remove(o.m); if (o.w) scene.remove(o.w); },
+    gone({ o }) { if (o.m) scene.remove(o.m); },
     kill({ o }) {
       const big = o.type === 'zepelin' ? 2.4 : o.r > 2 ? 1.4 : o.r > 1.3 ? 1 : 0.6; fx.blast(o.x, o.z, big, TINT[o.type]); boom(Math.min(1.4, 0.45 + big * 0.35)); if (big > 1) shake = Math.max(shake, calm() ? 0 : 0.7); $('.kills b', el).textContent = w.kills;
       if (big > 0.9 && !calm()) { const m = craft(o.type); m.position.set(o.x, 0, o.z); m.rotation.y = Math.PI; scene.add(m); wrecks.push({ m, t: 0, s: rand(-3, 3) }); } // los grandes caen al mar
@@ -99,8 +97,7 @@ export function playAir({ el, seed, onScore, onEnd, onQuit }) {
     else { me.position.set(w.x, 0, w.z); me.rotation.set(0, roll * 0.25, roll); me.visible = calm() || !(w.safe > 0 && go && Math.floor(w.safe * 9) % 2); }
     const left = w.gun > 1 && !w.over ? w.boost / GUN_TIME : 0; boost.classList.toggle('on', left > 0); boost.classList.toggle('low', left < 0.3); boost.firstChild.style.transform = `scaleX(${left})`;
     dome.visible = w.shield; whirl(me, dt);
-    for (const o of w.foes) { const m = o.m; if (!m) continue; const vx = (o.x - m.position.x) / Math.max(dt, 0.001); m.position.set(o.x, 0, o.z); m.scale.setScalar(o.hit ? 1.12 : 1); m.rotation.set(0, o.type === 'dron' ? Math.PI + o.a : Math.PI, Math.max(-0.5, Math.min(0.5, vx * 0.04))); if (o.w) { o.w.visible = o.age < 0.95; o.w.position.set(o.x, -0.5, (B.top + B.bot) / 2); } if (o.hp < o.full * 0.4 && o.full > 10 && Math.random() < dt * 14) fx.puff({ x: o.x + rand(-1, 1), y: 0.8, z: o.z, vy: 1, vz: -5, life: 0.8, size: 0.6 }); whirl(m, dt); }
-    lane.opacity = 0.22 + 0.16 * Math.sin(performance.now() / 45);
+    for (const o of w.foes) { const m = o.m; if (!m) continue; const vx = (o.x - m.position.x) / Math.max(dt, 0.001); m.position.set(o.x, 0, o.z); m.scale.setScalar(o.hit ? 1.12 : 1); m.rotation.set(0, o.type === 'dron' ? Math.PI + o.a : Math.PI, Math.max(-0.5, Math.min(0.5, vx * 0.04))); if (o.hp < o.full * 0.4 && o.full > 10 && Math.random() < dt * 14) fx.puff({ x: o.x + rand(-1, 1), y: 0.8, z: o.z, vy: 1, vz: -5, life: 0.8, size: 0.6 }); whirl(m, dt); }
     for (const i of w.items) { if (!i.m) { i.m = prize(i.kind); scene.add(i.m); } i.m.position.set(i.x, 0.3, i.z); i.m.rotation.set(0.25, Math.sin(w.t * 3 + i.id) * 0.5, 0); }
     for (let i = wrecks.length; i--;) { const k = wrecks[i]; k.t += dt; k.m.position.y = -k.t * k.t * 7; k.m.position.z += dt * 5; k.m.rotation.set(0.5 * k.t, Math.PI + k.s * k.t, k.s * 0.4 * k.t); if (Math.random() < dt * 26) fx.puff({ x: k.m.position.x, y: k.m.position.y, z: k.m.position.z, vy: 1, life: 0.7, size: 0.9 }); if (k.m.position.y < DEEP) { scene.remove(k.m); wrecks.splice(i, 1); for (let n = 0; n < 6; n++) fx.puff({ x: k.m.position.x + rand(-1, 1), y: DEEP + 0.5, z: k.m.position.z + rand(-1, 1), vy: 5, life: 0.8, size: 1.1 }); } }
     lay(mine, w.shots, 0, true); lay(theirs, w.balls, 0.6); lay(core, w.balls, 0.6);
@@ -141,6 +138,6 @@ export function playAir({ el, seed, onScore, onEnd, onQuit }) {
   later(() => tick(3), 350);
   return () => {
     dead = true; cancelAnimationFrame(raf); timers.forEach(clearTimeout); hum.stop(); ro.disconnect(); document.removeEventListener('keydown', key); document.removeEventListener('keyup', up); document.removeEventListener('visibilitychange', hide);
-    fx.dispose(); for (const m of [mine, theirs, core]) { m.geometry.dispose(); m.material.dispose(); m.dispose(); } strip.dispose(); lane.dispose(); sun.shadow.map?.dispose(); gl.dispose(); gl.forceContextLoss();
+    fx.dispose(); for (const m of [mine, theirs, core]) { m.geometry.dispose(); m.material.dispose(); m.dispose(); } sun.shadow.map?.dispose(); gl.dispose(); gl.forceContextLoss();
   };
 }

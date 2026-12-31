@@ -54,7 +54,7 @@ export function makeWorld(seed, B) {
       if (!gone) every(o, o.burst ? 0.22 : 2, () => { ball(o.x, o.z + 1.2, aimed(o)); o.burst = o.burst ? o.burst - 1 : 2; });
     },
     bombardero(o, dt) { o.z += 2.7 * dt; every(o, 2.1, () => fan(o, 0, 5, 0.32)); },
-    jet(o, dt) { if (o.age < 0.95) { o.z = B.top - 3; if (o.age < 0.45) o.x += (w.x - o.x) * dt * 7; } else o.z += (30 + w.t * 0.04) * dt; }, // avisa y se lanza
+    jet(o, dt) { if (o.age < 0.95) { o.z = B.top - 3; if (o.age < 0.45) o.x += (w.x - o.x) * dt * 7; } else o.z += (30 + w.t * 0.04) * dt; }, // apunta desde fuera de la pantalla y se lanza
     dron(o, dt) { const a = aimed(o); if (o.age < 4.5) { const d = Math.atan2(Math.sin(a - o.a), Math.cos(a - o.a)); o.a += Math.max(-2.1 * dt, Math.min(2.1 * dt, d)); } const v = 9 + w.t * 0.015; o.x += Math.sin(o.a) * v * dt; o.z += Math.cos(o.a) * v * dt; },
     zepelin(o, dt) { o.z += (B.top + 5.5 - o.z) * dt * 0.8; o.x = Math.sin(o.age * 0.45) * B.x * 0.45; every(o, 1.5, () => { o.n = (o.n || 0) + 1; o.n % 3 ? fan(o, aimed(o), 3, 0.2) : fan(o, o.n * 0.13, 16, Math.PI / 8); }); },
   };
@@ -84,7 +84,7 @@ export function makeWorld(seed, B) {
     }
     for (const b of w.balls) { b.x += b.vx * dt; b.z += b.vz * dt; if (b.z > B.bot + 2 || b.z < B.top - 2 || Math.abs(b.x) > B.x + 3) b.gone = true; else if (!w.over && !w.safe && Math.hypot(b.x - w.x, b.z - w.z) < 0.78) { b.gone = true; hurt(); } }
     for (const i of w.items) {
-      i.z += 5 * dt; const d = Math.hypot(i.x - w.x, i.z - w.z); if (d < 5 && !w.over) { i.x += ((w.x - i.x) / d) * 9 * dt; i.z += ((w.z - i.z) / d) * 9 * dt; }
+      i.z += 5 * dt; const d = Math.hypot(i.x - w.x, i.z - w.z);
       if (d < 1.9 && !w.over) { i.gone = true; let k = i.kind; if (k === 'vida' && w.lives >= LIVES) k = 'mejora'; if (k === 'vida') w.lives++; if (k === 'mejora') { w.gun = Math.min(GUN_TOP, w.gun + 1); w.boost = GUN_TIME; } if (k === 'escudo') w.shield = true; ev.push({ e: 'item', kind: k, o: i }); } else if (i.z > B.bot + 3) i.gone = true;
     }
     for (const k of ['foes', 'shots', 'balls', 'items']) if (w[k].some(o => o.gone)) { for (const o of w[k]) if (o.gone) ev.push({ e: 'gone', o }); w[k] = w[k].filter(o => !o.gone); }
