@@ -4,7 +4,7 @@ import { state } from './store.js';
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------- sonido: [frecuencia, inicio, duración, onda, volumen, frecuencia final] ---------- */
-let ac;
+let ac, mute = false;
 const arp = (fs, step, len, w = 'triangle', v = 0.13) => fs.map((f, i) => [f, i * step, len, w, v]);
 const NOTES = {
   tap: [[620, 0, 0.06, 'sine', 0.09, 880]],
@@ -21,7 +21,7 @@ const NOTES = {
   award: [...arp([784, 988, 1175, 1568], 0.08, 0.22, 'sine', 0.12), [2093, 0.36, 0.6, 'sine', 0.07], [1568, 0.36, 0.6, 'triangle', 0.08]],
 };
 export function sound(n) {
-  if (!state.sound) return;
+  if (!state.sound || mute) return;
   try {
     ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
     for (const [f, at, len, wave, vol, to] of NOTES[n]) {
@@ -34,8 +34,23 @@ export function sound(n) {
   if (n === 'no') navigator.vibrate?.(60);
 }
 // Todos los botones y enlaces suenan; los que ya tienen sonido propio se excluyen
-const OWN = '.opt,.tf button,.pad button,.keys button,.c,.lvc,.achs button,.party *,[data-do=go],[data-do=hint]';
+const OWN = '.opt,.tf button,.pad button,.keys button,.c,.lvc,.achs button,.party *,[data-do=go],[data-do=hint],.mic,.ear,.mc,.lets button';
 document.addEventListener('click', e => { const b = e.target.closest?.('button,a[href]'); if (b && !b.disabled && !b.matches(OWN)) sound('tap'); }, true);
+
+/* ---------- voz ---------- */
+const tts = window.speechSynthesis;
+/** Lee un texto en español. Las lecturas automáticas respetan el ajuste de sonido; `force` es para el botón de escuchar. */
+export function speak(text, force = false) {
+  if (!tts || mute || !(force || state.sound)) return;
+  try {
+    const vs = tts.getVoices(), es = vs.filter(v => /^es/i.test(v.lang)); if (vs.length && !es.length) return;
+    const u = new SpeechSynthesisUtterance(text); u.voice = es.find(v => v.lang.replace('_', '-') === navigator.language) || es[0] || null; u.lang = u.voice?.lang || 'es-ES'; u.rate = 0.92;
+    tts.cancel(); tts.speak(u);
+  } catch { /* sin voz */ }
+}
+export const hush = () => { try { tts?.cancel(); } catch { /* sin voz */ } };
+/** Mientras se escucha al jugador la app calla del todo: su propio sonido confunde al micrófono. */
+export function listening(on) { mute = on; if (on) hush(); try { on ? ac?.suspend() : ac?.resume(); } catch { /* sin audio */ } }
 
 /* ---------- efectos ---------- */
 const CONFETTI = ['#ffd21f', '#ff5a8a', '#4be3c1', '#c9f73a', '#5cc8ff', '#ffffff', '#ff8a3c'];

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as c from '../public/js/core.js';
 import { TRIVIA } from '../public/js/trivia.js';
+import { ITEMS, memoryLevel, memoryScore, memoryStars } from '../public/js/kids.js';
 import { COUNTRIES } from '../public/js/countries.js';
 
 test('niveles: empieza en 1 y los límites cuadran', () => {
@@ -48,8 +49,42 @@ test('voz: reconoce cada país por su nombre y no confunde parecidos', () => {
   for (const k of COUNTRIES) assert.ok(c.saidCountry([k.name], k.code), k.name);
   for (const [t, code, ok] of [['es la bandera de japón', 'JP', true], ['guinea ecuatorial', 'GN', false], ['guinea ecuatorial', 'GQ', true], ['niger', 'NG', false],
     ['irán', 'IQ', false], ['austria', 'AU', false], ['holanda', 'NL', true], ['kazajstan', 'KZ', true], ['corea del norte', 'KR', false], ['sudán del sur', 'SD', false],
+    ['bolibia', 'BO', true], ['ungria', 'HU', true], ['méjico', 'MX', true], ['suesia', 'SE', true], ['cuait', 'KW', true], ['nueva celanda', 'NZ', true], ['creo que es cuba', 'CU', true], ['nigeria', 'NE', false], ['uruguay', 'PY', false], ['zambia', 'GM', false], ['islandia', 'IE', false], ['eslovaquia', 'SI', false], ['mesa verde', 'PE', false],
     ['república dominicana', 'DM', false], ['', 'ES', false], ['no lo sé', 'ES', false], ['eslovenia', 'SK', false]])
     assert.equal(c.saidCountry([t], code), ok, `${t} / ${code}`);
+});
+test('voz: con la frase a medias solo vale el nombre completo', () => {
+  assert.ok(c.saidCountry(['es la bandera de cuba'], 'CU', true)); assert.ok(!c.saidCountry(['austra'], 'AT', true)); assert.ok(!c.saidCountry(['eslove'], 'SI', true));
+  for (const k of ['NE', 'GN', 'KR', 'SD']) assert.ok(c.hasLonger(k), k); // Níger y Nigeria, Guinea y Guinea Ecuatorial...
+  assert.ok(!c.hasLonger('CU'));
+});
+test('juegos infantiles: reproducibles, sin repetir y con una sola respuesta', () => {
+  const plain = i => i.word.toUpperCase();
+  for (const g of ['count', 'shadow', 'series', 'words']) for (let level = 1; level <= c.TOP; level++) for (let s = 0; s < 40; s++) {
+    const a = c.makeRound(g, { level }, s); assert.equal(a.length, 10); assert.deepEqual(a, c.makeRound(g, { level }, s));
+    if (g === 'shadow' || g === 'words') assert.equal(new Set(a.map(q => q.key)).size, 10, g);
+    for (const q of a) {
+      assert.ok(c.secondsFor(q, level) >= 12);
+      if (q.options) { assert.ok(q.options.includes(q.answer)); assert.equal(new Set(q.options).size, q.options.length); assert.ok(q.options.length >= 3); }
+      if (g === 'count') { const n = q.spots.filter(Boolean); assert.ok(q.type === 'todos' ? n.length === +q.answer : [...new Set(n.map(x => x[0]))].some(k => n.filter(x => x[0] === k).length === +q.answer)); }
+      if (g === 'series') { assert.equal(q.seq[q.at], q.answer); if (q.type === 'num') assert.ok(q.seq.every(v => +v >= 0)); else { const p = [2, 3, 4].find(p => q.seq.every((v, i) => i < p || v === q.seq[i - p])); assert.ok(p && q.seq.length >= p * 2, 'el patrón se ve dos veces'); } }
+      if (g === 'words') {
+        const w = ITEMS.find(i => i.key === q.key); assert.equal(plain(w), q.word);
+        if (q.mode === 'gap') assert.equal(q.word[q.at], q.answer);
+        if (q.mode === 'spell') { assert.equal([...q.tiles].sort().join(), [...q.word].sort().join()); assert.notEqual(q.tiles.join(''), q.word); }
+      }
+    }
+  }
+});
+test('parejas: cada dibujo sale dos veces y los puntos crecen', () => {
+  let prev = 0;
+  for (let lv = 1; lv <= c.TOP; lv++) {
+    const m = memoryLevel(lv), d = c.memoryDeck(m, 'x'); assert.ok(m.points > prev && m.points <= 900 && m.pairs <= 10); prev = m.points;
+    assert.equal(d.length, m.pairs * 2); assert.deepEqual(d, c.memoryDeck(m, 'x'));
+    for (const x of d) assert.equal(d.filter(y => y.key === x.key).length, 2);
+    if (m.words) assert.equal(d.filter(x => x.text).length, m.pairs);
+    assert.equal(memoryScore(m, 0), m.points); assert.ok(memoryScore(m, 99) > 0); assert.equal(memoryStars(m, 0), 3);
+  }
 });
 test('sudoku: solución única en todos los niveles y dificultad creciente', () => {
   let prev = 0;

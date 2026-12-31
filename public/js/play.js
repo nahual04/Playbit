@@ -1,12 +1,16 @@
 // Pantallas de juego: ronda de 10 preguntas y sudoku.
 // Ambas reciben { el, cfg, seed, onScore, onEnd, onQuit } y devuelven una función de limpieza.
-import { makeRound, pointsFor, saidCountry, makeSudoku, SIZES, sudokuScore, LIVES, cfgLevel, secondsFor, starsFor } from './core.js';
+import { makeRound, pointsFor, saidCountry, makeSudoku, SIZES, sudokuScore, LIVES, cfgLevel, secondsFor, starsFor, heardCountries, hasLonger, memoryDeck } from './core.js';
+import { itemOf, memoryScore, memoryStars } from './kids.js';
 import { TRIVIA_CATS } from './trivia.js';
-import { $, $$, esc, icon, clock, mount, sound, calm, burst, countUp } from './ui.js';
-import { live, ok3d } from './stage.js';
+import { $, $$, esc, icon, clock, mount, sound, calm, burst, countUp, img, speak, hush, listening } from './ui.js';
+import { live, ok3d, paint } from './stage.js';
 import { waving } from './models.js';
 import './pics.js';
 
+/** Juegos de fondo claro, con el texto oscuro. */
+export const LIGHT = new Set(['math', 'count', 'shadow']);
+const shell = g => `game g-${g}${LIGHT.has(g) ? ' g-light' : ''}`;
 const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
 const load = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
 // En claude.ai las banderas van juntas en flags.json (scripts/build-demo.js); en el servidor propio, cada una en su archivo
@@ -36,9 +40,9 @@ const paintTime = (el, left, total, fmt) => { $('.tb i', el).style.transform = `
 
 export function playRound({ el, game, cfg, seed, versus, onScore, onEnd, onQuit }) {
   const qs = makeRound(game, cfg, seed), log = [], lv = cfgLevel(cfg);
-  let n = -1, points = 0, lives = LIVES, open = false, dead = false, held = false, stop = () => {}, advance = null;
+  let n = -1, points = 0, lives = LIVES, open = false, dead = false, held = false, stop = () => {}, advance = null, reveal = null, lastSaid = '';
   const correct = () => log.filter(a => a.ok).length;
-  mount(el, `<section class="game g-${game}">
+  mount(el, `<section class="${shell(game)}">
     <header class="bar"><button class="round" data-do="quit" aria-label="Salir del juego">${icon('x')}</button>
       <div class="segs" role="img" aria-label="Progreso">${qs.map(() => '<i></i>').join('')}</div>${heartsHtml(lives)}<span class="tag pts" aria-live="off"><b>0</b> pts</span></header>${timeHtml}
     <div class="stage"></div><div class="fb" aria-live="assertive"></div></section>`, { quit: () => onQuit(), next: () => next() });
@@ -58,29 +62,30 @@ export function playRound({ el, game, cfg, seed, versus, onScore, onEnd, onQuit 
     else { lives--; const h = $('.hearts', el); h.outerHTML = heartsHtml(lives); $$('.hearts i', el)[lives].classList.add('gone'); }
     $$('.opt', stage).forEach(o => { o.disabled = true; if (o.dataset.v === q.answer) o.classList.add('ok'); });
     root.classList.add(ok ? 'right' : 'wrong');
-    const told = q.kind === 'flag' ? `Es la bandera de <b>${esc(q.answer)}</b>` : `La respuesta es <b>${esc(q.answer)}</b>`;
+    const told = q.kind === 'flag' ? `Es la bandera de <b>${esc(q.answer)}</b>` : q.told ? `${q.told} ${q.type === 'forma' ? img(q.answer, 128) : `<b>${esc(q.told2 || q.answer)}</b>`}` : `La respuesta es <b>${esc(q.answer)}</b>`;
     fb.innerHTML = `<button class="card4 ${ok ? 'ok' : 'no'}" data-do="next"><span class="ic">${icon(ok ? 'check' : 'x')}</span><strong>${ok ? ['¡Correcto!', '¡Genial!', '¡Muy bien!'][n % 3] : extra.title || 'Incorrecto'}</strong>
-      ${ok ? `<em>+${p}</em>` : ''}${ok && q.kind !== 'flag' ? '' : `<span class="told">${told}</span>`}${ok ? '' : `<small>${lives ? (lives === 1 ? 'Te queda 1 oportunidad' : `Te quedan ${lives} oportunidades`) : 'Sin oportunidades'}</small>`}<u aria-hidden="true"></u></button>`;
+      ${ok ? `<em>+${p}</em>` : ''}${ok && q.kind !== 'flag' ? '' : `<span class="told">${told}</span>`}${ok ? '' : `<small>${lives ? (lives === 1 ? 'Te queda 1 oportunidad' : `Te quedan ${lives} oportunidades`) : 'Sin oportunidades'}</small>`}<u aria-hidden="true"></u></button>`; paint(fb); reveal?.(); reveal = null;
     const ms = ok ? 1500 : 2700; fb.firstElementChild.style.setProperty('--ms', ms + 'ms');
     if (ok) burst(fb, { n: 26, y: 0.5, power: 0.7 });
     advance = setTimeout(next, ms);
   }
   function next() {
     clearTimeout(advance); if (dead || open) return;
-    root.classList.remove('right', 'wrong'); fb.innerHTML = '';
+    root.classList.remove('right', 'wrong'); fb.innerHTML = ''; reveal = null;
     if (++n >= qs.length || !lives) {
       dead = true; clk.end(); const lost = LIVES - lives, done = lives > 0;
       return onEnd({ points, correct: correct(), total: qs.length, ms: Math.round(clk.spent), log, done, stars: done ? starsFor(lost) : 0 });
     }
     const q = qs[n]; api.drop?.();
     $$('.segs i', el).forEach((s, i) => { if (i === n) s.className = 'now'; });
-    const show = { flag: { swipe, choice: flagChoice, voice }[q.mode], trivia: choice, math: q.mode === 'write' ? write : choice }[q.kind];
+    const show = { flag: { swipe, choice: flagChoice, voice }[q.mode], trivia: choice, math: q.mode === 'write' ? write : choice, count, shadow, series, words }[q.kind];
     held = false; api.late = null; open = true;
     stop = show(q) || (() => {});
     if (!calm()) stage.animate([{ opacity: 0, transform: 'translateX(60px) rotate(1.5deg)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,1.2,.3,1)' });
     clk.start(secondsFor(q, lv));
+    if (q.told) { const t = q.say || q.q; if (t !== lastSaid) speak(lastSaid = t); } // quien aún no lee, lo escucha
   }
-  const level = q => `<p class="lv"><span>${esc(q.kind === 'trivia' ? TRIVIA_CATS[q.cat] : { swipe: 'Verdadero o falso', choice: 'Elige la respuesta', voice: 'Con la voz', write: 'Escribe el resultado' }[q.mode])}</span><span>+${pointsFor(lv, q.mode)}</span></p>`;
+  const level = q => `<p class="lv"><span>${esc(q.kind === 'trivia' ? TRIVIA_CATS[q.cat] : { swipe: 'Verdadero o falso', choice: 'Elige la respuesta', voice: 'Con la voz', write: 'Escribe el resultado', shadow: 'Mira la sombra', inverse: 'Busca su sombra', read: 'Lee', gap: 'Completa', spell: 'Ordena' }[q.type === 'otros' || q.type === 'todos' ? q.type : q.mode] || { otros: 'Fíjate bien', todos: 'Cuéntalos todos' }[q.type])}</span><span>+${pointsFor(lv, q.mode)}</span></p>`;
 
   /* bandera 3D ondeando; si no hay WebGL o falla la carga, imagen normal */
   function flag(host, q) {
@@ -149,14 +154,59 @@ export function playRound({ el, game, cfg, seed, versus, onScore, onEnd, onQuit 
     return () => document.removeEventListener('keydown', key);
   }
 
+  /* ----- juegos infantiles: pregunta con botón de escuchar, dibujo grande y respuestas grandes ----- */
+  const head = q => `<div class="top">${level(q)}<div class="qh"><h1>${esc(q.q)}</h1>${window.speechSynthesis ? `<button class="ear" aria-label="Escuchar la pregunta">${icon('speaker-high')}</button>` : ''}</div></div>`;
+  const ear = q => { const b = $('.ear', stage); if (b) b.onclick = () => speak(q.say || q.q, true); paint(stage); };
+  const nameOf = k => itemOf(k)?.word || k.replace('pieza-', '').replace('-', ' ');
+  const picHtml = (q, cls = '') => `<div class="opts pics n${q.options.length} ${cls}">${q.options.map((o, i) => `<button class="opt" data-v="${esc(o)}" aria-label="${cls ? 'Sombra ' + (i + 1) : esc(nameOf(o))}">${img(o, 192)}</button>`).join('')}</div>`;
+  const bigHtml = q => `<div class="opts nums n${q.options.length}">${q.options.map(o => `<button class="opt" data-v="${esc(o)}"><span>${esc(o)}</span></button>`).join('')}</div>`;
+
+  function count(q) {
+    stage.innerHTML = `${head(q)}<div class="field" style="--c:${q.cols};--r:${q.spots.length / q.cols}">${q.spots.map(s => (s ? `<span style="transform:translate(${s[1]}%,${s[2]}%) rotate(${s[3]}deg)">${img(s[0], 128)}</span>` : '<span></span>')).join('')}</div>${bigHtml(q)}`;
+    ear(q); return options(q);
+  }
+  function shadow(q) {
+    const inv = q.mode === 'inverse';
+    stage.innerHTML = `${head(q)}<div class="panel${inv ? '' : ' dark'}"><span style="rotate:${q.turn}deg">${img(q.key, 384)}</span></div>${picHtml(q, inv ? 'dark' : '')}`;
+    reveal = () => { $('.panel', stage).classList.remove('dark'); $('.panel span', stage).style.rotate = '0deg'; $('.opts', stage).classList.remove('dark'); };
+    ear(q); return options(q);
+  }
+  function series(q) {
+    const num = q.type === 'num', cell = v => (num ? `<b>${v}</b>` : img(v, 160));
+    stage.innerHTML = `${head(q)}<div class="ask"><ol class="row${num ? ' num' : ''} n${q.seq.length}">${q.seq.map((v, i) => (i === q.at ? '<li class="gap" aria-label="Falta esta">?</li>' : `<li${num ? '' : ` aria-label="${esc(nameOf(v))}"`}>${cell(v)}</li>`)).join('')}</ol></div>${num ? bigHtml(q) : picHtml(q)}`;
+    reveal = () => { const g = $('.gap', stage); g.classList.add('full'); g.innerHTML = cell(q.answer); paint(g); };
+    ear(q); return options(q);
+  }
+  function words(q) {
+    const L = [...q.word], spell = q.mode === 'spell', slot = (c, i) => `<li class="${spell || i === q.at ? 'gap' : ''}">${spell || i === q.at ? '' : c}</li>`;
+    stage.innerHTML = `${head(q)}<div class="ask"><canvas class="deco" role="img" aria-label="Dibujo de ${esc(nameOf(q.key))}"></canvas>${q.mode === 'read' ? '' : `<ol class="word${L.length > 7 ? ' long' : ''}">${L.map(slot).join('')}</ol>`}</div>${spell ? `<div class="lets">${q.tiles.map((c, i) => `<button data-i="${i}">${c}</button>`).join('')}<button class="del" aria-label="Borrar la última letra">${icon('backspace')}</button></div>` : q.mode === 'gap' ? bigHtml(q) : `<div class="opts">${q.options.map((o, i) => `<button class="opt" data-v="${o}"><kbd>${i + 1}</kbd><span>${o}</span></button>`).join('')}</div>`}`;
+    live($('.deco', stage), { key: q.key, sway: 0.45, bob: 0.07, zoom: 0.98 }); ear(q);
+    const cells = $$('.word li', stage);
+    reveal = () => { cells.forEach((c, i) => { if (c.classList.contains('gap')) { c.textContent = L[i]; c.classList.add('full'); } }); speak(q.word.toLowerCase()); };
+    if (!spell) return options(q);
+    const used = [], tiles = $$('.lets [data-i]', stage), draw = () => { cells.forEach((c, i) => (c.textContent = used[i] === undefined ? '' : q.tiles[used[i]])); tiles.forEach((t, i) => (t.disabled = used.includes(i))); };
+    const put = i => { if (!open || used.includes(i)) return; used.push(i); sound('key'); draw(); if (used.length === L.length) answer(used.map(k => q.tiles[k]).join('') === q.answer); };
+    const del = () => { if (open && used.length) { used.pop(); sound('key'); draw(); } };
+    $('.lets', stage).onclick = e => { const b = e.target.closest('button'); if (b) b.dataset.i ? put(+b.dataset.i) : del(); };
+    const plain = c => c.toUpperCase().normalize('NFD').replace(/(?!\u0303)[\u0300-\u036f]/g, '').normalize('NFC'); // la Ñ no es una N
+    const key = e => { if (e.key === 'Backspace') { e.preventDefault(); return del(); } if (e.key.length !== 1) return; const i = q.tiles.findIndex((c, k) => !used.includes(k) && plain(c) === plain(e.key)); if (i >= 0) put(i); };
+    document.addEventListener('keydown', key); return () => document.removeEventListener('keydown', key);
+  }
+
+  /* ----- voz ----- */
   let typing = !Speech; // si la voz falla o se rechaza el permiso, se sigue escribiendo
+  const own = (navigator.languages || [navigator.language]).filter(l => /^es-/i.test(l)), LANGS = [...new Set([...own, 'es-ES', 'es-MX', 'es-US'])];
+  let langAt = 0;
   function voice(q) {
-    let rec, tries = 0, done = false;
+    let rec = null, tries = 0, blanks = 0, resets = 0, done = false, timers = [];
     stage.innerHTML = `<div class="top">${level(q)}<h1>Di el nombre del país</h1></div><div class="flag"></div><div class="say"></div>`;
     flag($('.flag', stage), q);
-    const say = $('.say', stage), finish = ok => { done = true; try { rec?.abort(); } catch { /* ya parado */ } answer(ok, { title: 'No era ese' }); };
+    const say = $('.say', stage), later = (f, ms) => { timers.forEach(clearTimeout); timers = [setTimeout(f, ms)]; };
+    /* suelta el micrófono: lo que llegue después de esta sesión se ignora */
+    const release = () => { timers.forEach(clearTimeout); const r = rec; rec = null; if (r) { try { r.abort(); } catch { /* ya parado */ } listening(false); held = false; } $('.mic', say)?.classList.remove('on', 'ready'); };
+    const finish = ok => { done = true; release(); answer(ok, { title: 'No era ese' }); };
     function typed(note) {
-      typing = true;
+      release(); typing = true;
       say.innerHTML = `${note ? `<p class="heard">${esc(note)}</p>` : ''}<form class="type"><label for="ans">Escribe el nombre del país</label><div><input id="ans" autocomplete="off" autocapitalize="words" enterkeyhint="send" spellcheck="false"><button class="btn" aria-label="Comprobar">${icon('check')}</button></div></form>
         <p class="alt">${Speech ? `<button data-a="mic">${icon('microphone')} Usar la voz</button>` : ''}<button data-a="skip">No lo sé</button></p>`;
       $('form', say).onsubmit = e => { e.preventDefault(); const v = $('#ans', say).value.trim(); if (v) finish(saidCountry([v], q.code)); };
@@ -164,30 +214,57 @@ export function playRound({ el, game, cfg, seed, versus, onScore, onEnd, onQuit 
     }
     function mic() {
       typing = false;
-      say.innerHTML = `<button class="mic" data-a="rec" aria-label="Hablar">${icon('microphone')}</button><p class="heard" aria-live="polite">Toca y di el país en voz alta</p><p class="alt"><button data-a="type">${icon('keyboard')} Escribirlo</button><button data-a="skip">No lo sé</button></p>`;
+      say.innerHTML = `<button class="mic" data-a="rec" aria-label="Hablar">${icon('microphone')}</button><p class="heard" aria-live="polite">Toca, espera a que se ponga rojo y di el país</p><p class="alt"><button data-a="type">${icon('keyboard')} Escribirlo</button><button data-a="skip">No lo sé</button></p>`;
     }
     const heard = t => { const h = $('.heard', say); if (h) h.textContent = t; };
     function listen() {
-      if (rec) { try { rec.stop(); } catch { /* nada */ } return; }
-      rec = new Speech(); rec.lang = /^es/.test(navigator.language) ? navigator.language : 'es-ES'; held = true; rec.onstart = () => { held = false; }; rec.interimResults = true; rec.maxAlternatives = 5;
-      const btn = $('.mic', say); btn.classList.add('on'); heard('Te escucho');
-      let final = false;
-      rec.onresult = e => { if (done) return; held = false;
-        const r = e.results[e.results.length - 1], alts = Array.from(r, a => a.transcript);
-        heard(`“${alts[0]}”`);
-        if (r.isFinal) { final = true; if (saidCountry(alts, q.code)) finish(true); else if (++tries >= 2) finish(false); else heard(`He oído “${alts[0]}”. Tienes otro intento.`); }
+      const r = new Speech(); let texts = [], best = '';
+      rec = r; listening(true); held = true; heard('Preparando el micrófono'); $('.mic', say).classList.add('on');
+      r.lang = LANGS[langAt]; r.interimResults = true; r.maxAlternatives = 5; r.continuous = false;
+      /* fin del intento: se decide con todo lo oído, aunque el navegador no lo haya dado por definitivo */
+      const conclude = () => {
+        if (rec !== r || done) return; const all = texts, said = best; release();
+        if (saidCountry(all, q.code)) return finish(true);
+        if (!said) return ++blanks >= 3 ? typed('El micrófono no me deja oírte bien. Puedes escribir la respuesta.') : heard('No te he oído. Toca y habla un poco más fuerte.');
+        if (!all.some(t => heardCountries(t).length)) return ++blanks >= 4 ? typed(`He oído “${said}”. Prueba a escribirlo.`) : heard(`He oído “${said}” y no reconozco el país. Toca y repítelo.`);
+        if (++tries >= 2) return finish(false);
+        heard(`He oído “${said}”. Te queda otro intento.`);
       };
-      rec.onerror = e => { if (done) return; held = false; if (['not-allowed', 'service-not-allowed', 'audio-capture', 'language-not-supported', 'network'].includes(e.error)) { rec = null; done || typed('La voz no está disponible aquí, puedes escribir la respuesta.'); } else if (e.error === 'no-speech') { final = true; heard('No te he oído. Toca y prueba otra vez.'); } };
-      rec.onend = () => { rec = null; if (!done) held = false; $('.mic', say)?.classList.remove('on'); if (!done && !final && $('.mic', say)) heard('No te he oído. Toca y prueba otra vez.'); };
-      try { rec.start(); } catch { rec = null; held = false; typed('La voz no está disponible aquí, puedes escribir la respuesta.'); }
+      const halt = () => { try { r.stop(); } catch { /* ya parado */ } later(conclude, 1200); }; // hay móviles que nunca avisan del final
+      r.halt = halt;
+      const again = () => { release(); if (!done && open && $('.mic', say)) setTimeout(() => !rec && !done && open && $('.mic', say) && listen(), 250); };
+      r.onstart = () => { if (rec !== r) return; held = !versus; $('.mic', say)?.classList.add('ready'); heard('Te escucho, habla ahora'); later(halt, 9000); };
+      r.onresult = e => {
+        if (rec !== r || done) return;
+        // Se juntan todos los trozos: según el navegador, la frase llega entera, por partes o repetida
+        const parts = Array.from(e.results, x => Array.from(x, a => a.transcript.trim())).filter(p => p[0]), lead = parts.slice(0, -1).map(p => p[0]).join(' ');
+        const now = [...(parts.at(-1) || []).map(t => `${lead} ${t}`.trim()), ...parts.flat()]; if (!now.length) return;
+        texts = [...new Set([...now, ...texts])].slice(0, 40); best = parts.length > 1 && !parts.at(-1)[0].startsWith(parts[0][0]) ? now[0] : parts.at(-1)[0];
+        heard(`“${best}”`);
+        const last = e.results[e.results.length - 1];
+        if (saidCountry(now, q.code, true) && !hasLonger(q.code)) return finish(true);
+        later(halt, last.isFinal ? 700 : 1800);
+      };
+      r.onerror = e => {
+        if (rec !== r || done) return;
+        if (e.error === 'language-not-supported' && langAt < LANGS.length - 1) { langAt++; return again(); }
+        if (['network', 'aborted'].includes(e.error) && !texts.length && resets++ < 2) return again();
+        if (e.error === 'not-allowed') return typed('El micrófono está bloqueado. Actívalo en los permisos del navegador o escribe la respuesta.');
+        if (e.error === 'audio-capture') return typed('No encuentro ningún micrófono. Puedes escribir la respuesta.');
+        if (['service-not-allowed', 'language-not-supported', 'network'].includes(e.error) && !texts.length) return typed('El reconocimiento de voz no está disponible aquí. Puedes escribir la respuesta.');
+        conclude();
+      };
+      r.onend = conclude;
+      later(() => { if (rec === r) typed('El micrófono no responde. Puedes escribir la respuesta.'); }, 20000); // da tiempo a aceptar el permiso
+      try { r.start(); } catch { typed('El reconocimiento de voz no está disponible aquí. Puedes escribir la respuesta.'); }
     }
-    say.onclick = e => { const a = e.target.closest('[data-a]')?.dataset.a; if (!open) return; if (a === 'rec') listen(); if (a === 'type') { try { rec?.abort(); } catch { /* nada */ } typed(); } if (a === 'mic') mic(); if (a === 'skip') finish(false); };
+    say.onclick = e => { const a = e.target.closest('[data-a]')?.dataset.a; if (!open) return; if (a === 'rec') rec ? rec.halt() : listen(); if (a === 'type') typed(); if (a === 'mic') { blanks = 0; mic(); } if (a === 'skip') finish(false); };
     typing ? typed(Speech ? '' : 'Tu navegador no reconoce la voz, así que aquí se escribe.') : mic();
-    return () => { done = true; try { rec?.abort(); } catch { /* nada */ } $$('button,input', say).forEach(b => (b.disabled = true)); };
+    return () => { done = true; release(); $$('button,input', say).forEach(b => (b.disabled = true)); };
   }
 
   next();
-  return () => { dead = true; clearTimeout(advance); clk.end(); stop(); api.drop?.(); };
+  return () => { dead = true; clearTimeout(advance); clk.end(); stop(); hush(); api.drop?.(); };
 }
 
 /* ================= sudoku ================= */
@@ -263,4 +340,38 @@ export function playSudoku({ el, cfg, seed, resume, versus, onSave, onScore, onE
   clk.start(total, Math.max(1000, total * 1000 - ms0));
   draw(); persist();
   return () => { if (!dead) persist(); dead = true; clk.end(); document.removeEventListener('keydown', key); };
+}
+
+/* ================= parejas ================= */
+export function playMemory({ el, cfg, seed, versus, onScore, onEnd, onQuit }) {
+  const deck = memoryDeck(cfg, seed), N = deck.length, [a, b] = { 6: [2, 3], 8: [2, 4], 12: [3, 4], 16: [4, 4], 20: [4, 5] }[N];
+  let up = [], found = 0, misses = 0, dead = false, busy = true; const timers = new Set(), wait = (f, ms) => { const t = setTimeout(() => { timers.delete(t); f(); }, ms); timers.add(t); };
+  const worth = () => memoryScore(cfg, misses);
+  mount(el, `<section class="${shell('memory')}"><header class="bar"><button class="round" data-do="quit" aria-label="Salir del juego">${icon('x')}</button><h1>Parejas<small>Nivel ${cfg.level}</small></h1><span class="tag got">${icon('cards')}<b>0/${cfg.pairs}</b></span><span class="tag pts"><b>${worth()}</b> pts</span></header>${timeHtml}
+    <div class="memo" style="--a:${a};--b:${b}">${deck.map((c, i) => `<button class="mc up" style="--i:${i}" data-do="flip" data-v="${i}"><span><i class="bk">${icon('star')}</i><i class="fr">${c.text ? `<b class="${c.word.length > 6 ? 'long' : ''}">${esc(c.word.toUpperCase())}</b>` : img(c.key, 192)}</i></span></button>`).join('')}</div><p class="tip" aria-live="polite">Fíjate bien en dónde está cada una</p></section>`,
+    { quit: () => onQuit(), flip: v => flip(+v) });
+  const cards = $$('.mc', el), tip = $('.tip', el);
+  const show = (i, on) => { cards[i].classList.toggle('up', on); cards[i].setAttribute('aria-label', `Carta ${i + 1}, ${on ? deck[i].word : 'boca abajo'}`); };
+  const clk = countdown({ paused: () => !versus && (document.hidden || $('#layer').childElementCount > 0), onTick: (l, t) => paintTime(el, l, t, x => clock(Math.ceil(x / 1000) * 1000)), onEnd: () => finish(false) });
+  paintTime(el, cfg.secs * 1000, cfg.secs * 1000, clock); cards.forEach((_, i) => show(i, true));
+  wait(() => { cards.forEach((_, i) => show(i, false)); sound('whoosh'); tip.textContent = cfg.words ? 'Une cada dibujo con su palabra' : 'Busca dos iguales'; busy = false; clk.start(cfg.secs); }, 1200 + cfg.pairs * 260);
+  function flip(i) {
+    if (dead || busy || up.includes(i) || cards[i].classList.contains('ok')) return;
+    show(i, true); up.push(i); sound('key'); if (up.length < 2) return;
+    const [x, y] = up;
+    if (deck[x].key === deck[y].key) {
+      up = []; found++; [x, y].forEach(k => cards[k].classList.add('ok')); $('.got b', el).textContent = `${found}/${cfg.pairs}`; tip.textContent = `¡Bien! ${deck[x].word[0].toUpperCase()}${deck[x].word.slice(1)}`;
+      sound('ok'); onScore?.({ score: 0, correct: found, total: cfg.pairs, ms: Math.round(clk.spent) });
+      if (found === cfg.pairs) finish(true);
+    } else {
+      busy = true; misses++; tip.textContent = 'No son iguales, recuerda dónde están'; $('.pts b', el).textContent = worth();
+      wait(() => { [x, y].forEach(k => show(k, false)); up = []; busy = dead; }, 950);
+    }
+  }
+  function finish(won) {
+    if (dead) return; dead = true; clk.end(); const points = won ? worth() : 0;
+    if (!won) { tip.textContent = '¡Se acabó el tiempo!'; sound('no'); cards.forEach((_, i) => show(i, true)); }
+    wait(() => onEnd({ points, correct: found, total: cfg.pairs, ms: Math.round(clk.spent), log: [{ ok: won, diff: 1, points }], done: won, stars: won ? memoryStars(cfg, misses) : 0, misses }), won ? 1100 : 1700);
+  }
+  return () => { dead = true; clk.end(); timers.forEach(clearTimeout); };
 }

@@ -1,6 +1,6 @@
 # playbit
 
-PWA de minijuegos: banderas (verdadero/falso deslizando, 3 opciones, voz), trivia, mates, sudoku y retos entre jugadores.
+PWA de minijuegos: banderas (verdadero/falso deslizando, 3 opciones, voz), trivia, mates, sudoku, cinco juegos para niños de 5 a 10 años (parejas, contar, sombras, series y palabras) y retos entre jugadores. Se adapta a móvil, tableta y ordenador, en vertical y apaisado.
 
 ## Ejecutar
 
@@ -32,6 +32,7 @@ Al cambiar archivos de `vendor`, `flags`, `fonts` o `icons`, sube la versión `V
 
 - `core.js` puntos, niveles, generadores de preguntas y sudoku (sin interfaz, con pruebas)
 - `trivia.js` preguntas: añade filas `[dificultad, imagen, pregunta, correcta, 3 incorrectas]`
+- `kids.js` juegos infantiles: dibujos con su palabra (`ROWS`) y generadores de preguntas; `toys.js` sus modelos 3D
 - `pics.js` ilustraciones low poly de las preguntas (la imagen no debe delatar la respuesta)
 - `models.js` modelos 3D, avatares y trofeos (con su nivel); `stage.js` los dibuja
 - `store.js` progreso y logros; `backend.js` ranking y retos; `play.js` partidas; `app.js` pantallas
@@ -43,9 +44,12 @@ Al cambiar archivos de `vendor`, `flags`, `fonts` o `icons`, sube la versión `V
 - Cada juego tiene 10 niveles. Completar uno abre el siguiente; se ganan de 1 a 3 estrellas según los fallos.
 - Hay 3 oportunidades y tiempo límite por pregunta (en sudoku, por tablero). Al agotar las oportunidades se pasa al resultado; se conservan los puntos ganados, pero el nivel no se completa.
 - Las rondas mezclan los tipos de pregunta: banderas (deslizar, opciones, voz), mates (elegir, escribir, las 4 operaciones), trivia (todos los temas).
+- Los juegos infantiles leen la pregunta en voz alta (si el sonido está activado) y tienen un botón para repetirla. Parejas no tiene oportunidades: solo tiempo, y resta puntos a partir de cierto número de fallos.
+- Voz: vale el nombre del país dentro de una frase y se toleran errores de escucha parecidos (b/v, s/z, h...). El silencio o el ruido no gastan intento; dos países equivocados, sí. Usa el reconocimiento del navegador (Chrome, Edge y Safari); si no existe o no hay permiso, se escribe.
 - Puntos por acierto: 10 en el nivel 1 y 5 más por nivel. Verdadero o falso × 0,6; escribir × 1,4; voz × 1,6.
-- Nivel de jugador n: empieza en 250·(n-1)·n puntos (nivel 2: 500, nivel 5: 5000, nivel 10: 22 500).
+- Nivel de jugador n: empieza en 250·(n-1)·n puntos (nivel 2: 500, nivel 5: 5,000, nivel 10: 22,500).
 - Sudoku: de 60 a 580 puntos. Cada error resta 10 % y cada pista 15 %; hay 3 pistas por tablero.
+- Parejas: de 60 a 420 puntos por tablero.
 - Ganar un reto: +50. Los retos no abren niveles.
 
 Los puntos los calcula el dispositivo; el servidor limita cada ronda a 900, pero no impide que alguien con conocimientos técnicos se invente rondas. Si el ranking llega a tener premios, hay que validar las respuestas en el servidor.

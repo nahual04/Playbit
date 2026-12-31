@@ -1,6 +1,7 @@
 // Lógica del juego sin DOM: azar con semilla, puntos, niveles y generadores de preguntas.
 import { COUNTRIES } from './countries.js';
 import { TRIVIA } from './trivia.js';
+import { countQuestions, shadowQuestions, seriesQuestions, wordQuestions, kidSeconds, makeMemory } from './kids.js';
 
 /* ---------- azar reproducible: la misma semilla da la misma partida a los dos rivales ---------- */
 export function rng(seed) {
@@ -35,7 +36,7 @@ export function levelInfo(pts) {
 
 /* ---------- niveles de cada juego: 1 (fácil) a 10 (difícil) ---------- */
 export const TOP = 10, LIVES = 3, ROUND_LEN = 10, VERSUS_BONUS = 50;
-const MULT = { swipe: 0.6, choice: 1, voice: 1.6, write: 1.4 };
+const MULT = { swipe: 0.6, choice: 1, voice: 1.6, write: 1.4, spell: 1.4, inverse: 1.2 };
 export const pointsFor = (level, mode = 'choice') => Math.round((10 + (level - 1) * 5) * (MULT[mode] ?? 1));
 /** Reparto de preguntas fáciles, medias y difíciles (1-3) de un nivel, de menos a más. */
 export function ladder(level, n = ROUND_LEN) {
@@ -45,7 +46,8 @@ export function ladder(level, n = ROUND_LEN) {
 /** Segundos para responder: aprietan al subir de nivel; hablar y escribir llevan más. */
 export function secondsFor(q, level) {
   const k = level - 1;
-  if (q.kind === 'flag') return Math.round(16 - k * 0.8 + (q.mode === 'voice' ? 8 : 0));
+  if (['count', 'shadow', 'series', 'words'].includes(q.kind)) return kidSeconds(q, level);
+  if (q.kind === 'flag') return Math.round(16 - k * 0.8 + (q.mode === 'voice' ? 12 : 0));
   if (q.kind === 'trivia') return 22 - k;
   return Math.round({ 1: 15, 2: 24, 3: 38 }[q.diff] - k * 0.5 + (q.mode === 'write' ? 5 : 0));
 }
@@ -73,20 +75,36 @@ export const byCode = Object.fromEntries(COUNTRIES.map(c => [c.code, c]));
 export const REGIONS = ['Europa', 'América', 'Asia', 'África', 'Oceanía'];
 const spoken = COUNTRIES.flatMap(c => [c.name, ...c.alias].map(n => ({ c, n: norm(n) })));
 
-/** Países que encajan con lo dicho. Gana el nombre más largo: "Guinea Ecuatorial" no cuenta como "Guinea". */
-export function heardCountries(text) {
-  const t = ' ' + norm(text) + ' ';
-  const exact = spoken.filter(s => t.includes(' ' + s.n + ' '));
-  if (exact.length) {
-    const max = Math.max(...exact.map(s => s.n.length));
-    return exact.filter(s => s.n.length === max).map(s => s.c.code);
+/** Cómo suena en español: iguala b/v, s/c/z, ll/y, g/j, qu/k y quita la h, que el reconocedor escribe de varias formas. */
+export const phon = s => norm(s).replace(/ch/g, '8').replace(/qu(?=[ei])|q|c(?![ei])/g, 'k').replace(/[cz]/g, 's').replace(/gu(?=[ei])/g, '6').replace(/g(?=[ei])/g, 'j').replace(/6/g, 'g').replace(/v/g, 'b').replace(/ll|y/g, 'i').replace(/u?w/g, 'u').replace(/h/g, '').replace(/(.)\1+/g, '$1');
+const sounds = spoken.map(s => ({ c: s.c, w: s.n.split(' ').length, p: phon(s.n).replace(/ /g, '') }));
+/** Parecido (0 a 1) de cada país con el trozo de la frase que mejor le encaja. */
+function likeness(text) {
+  const words = phon(text).split(' ').filter(Boolean), out = {};
+  for (const s of sounds) for (let n = Math.max(1, s.w - 1); n <= s.w + 1; n++) for (let i = 0; i + n <= words.length; i++) {
+    const t = words.slice(i, i + n).join(''), m = Math.max(t.length, s.p.length); if (Math.abs(t.length - s.p.length) > m * 0.3) continue;
+    const k = 1 - lev(t, s.p) / m; if (k > (out[s.c.code] || 0)) out[s.c.code] = k;
   }
-  const q = t.trim().replace(/^(es |la bandera de |bandera de |el |la |los |las )+/, '');
-  const near = spoken.map(s => ({ ...s, d: lev(q, s.n) })).filter(s => s.d <= (s.n.length >= 9 ? 2 : s.n.length >= 5 ? 1 : 0));
-  const min = Math.min(...near.map(s => s.d));
-  return near.filter(s => s.d === min).map(s => s.c.code);
+  return out;
 }
-export const saidCountry = (texts, code) => texts.some(t => heardCountries(t).some(c => c === code || (twins(c, code))));
+const LIKE = 0.74;
+const exactly = text => { // gana el nombre más largo: "Guinea Ecuatorial" no cuenta como "Guinea"
+  const t = ' ' + norm(text) + ' ', hit = spoken.filter(s => t.includes(' ' + s.n + ' ')), max = Math.max(...hit.map(s => s.n.length));
+  return hit.filter(s => s.n.length === max).map(s => s.c.code);
+};
+/** Países que encajan con lo dicho; vacío si no se entiende ninguno. */
+export function heardCountries(text) {
+  const exact = exactly(text); if (exact.length) return exact;
+  const l = Object.entries(likeness(text)), max = Math.max(...l.map(([, k]) => k));
+  return max < LIKE ? [] : l.filter(([, k]) => k === max).map(([c]) => c);
+}
+/** ¿Alguna de las transcripciones dice este país? Con `strict`, solo si el nombre está completo. Se da por bueno un sonido muy parecido si no coincide mejor con otro. */
+export const saidCountry = (texts, code, strict) => texts.some(t => {
+  const exact = exactly(t); if (exact.length || strict) return exact.some(c => c === code || twins(c, code));
+  const l = likeness(t), mine = l[code] || 0; return mine >= LIKE && mine >= Math.max(...Object.values(l)) - 0.06;
+});
+/** Hay otro país cuyo nombre empieza igual (Níger y Nigeria): conviene esperar a oír la frase entera. */
+export const hasLonger = code => { const mine = spoken.filter(s => s.c.code === code); return spoken.some(o => o.c.code !== code && mine.some(m => o.n !== m.n && o.n.startsWith(m.n))); };
 
 /** Reparte los tipos de pregunta en la ronda y los mezcla. */
 const deal = (r, kinds) => r.shuffle(Array.from({ length: ROUND_LEN }, (_, i) => kinds[i % kinds.length]));
@@ -165,8 +183,10 @@ function mathQuestions(r, level) {
 
 export function makeRound(game, cfg, seed) {
   const r = rng(`${game}:${seed}`);
-  return { flags: flagQuestions, trivia: triviaQuestions, math: mathQuestions }[game](r, cfgLevel(cfg));
+  return { flags: flagQuestions, trivia: triviaQuestions, math: mathQuestions, count: countQuestions, shadow: shadowQuestions, series: seriesQuestions, words: wordQuestions }[game](r, cfgLevel(cfg));
 }
+
+export const memoryDeck = (cfg, seed) => makeMemory(cfg, rng(`memory:${seed}`));
 
 /* ---------- sudoku ---------- */
 // n = lado, bh × bw = tamaño de cada caja

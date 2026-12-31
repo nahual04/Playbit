@@ -23,7 +23,7 @@ export const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS results_player ON results(player)',
 ];
 
-const GAMES = ['flags', 'trivia', 'math', 'sudoku'];
+const GAMES = ['flags', 'trivia', 'math', 'sudoku', 'memory', 'count', 'shadow', 'series', 'words'];
 const MAX_ROUND = 900; // techo de una ronda perfecta del nivel 10
 const MAX_BODY = 65536;
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';

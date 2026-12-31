@@ -2,7 +2,7 @@
 import { ICONS } from './icons.js';
 import { calm } from './fx.js';
 import { paint, animate } from './stage.js';
-export { calm, sound, burst, countUp } from './fx.js';
+export { calm, sound, burst, countUp, speak, hush, listening } from './fx.js';
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -10,7 +10,8 @@ export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCode
 export const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">${ICONS[n]}</svg>`;
 export const img = (m, px = 192, cls = '') => `<img class="m ${cls}" data-m="${esc(m)}" data-px="${px}" alt="" draggable="false">`;
 export const canvas = (m, o, cls = '') => `<canvas class="${cls}" data-live="${esc(m)}" data-o='${JSON.stringify(o || {})}' aria-hidden="true"></canvas>`;
-export const num = n => Number(n || 0).toLocaleString('es', { useGrouping: 'always' });
+/** Miles separados por coma: 12,450 */
+export const num = n => Number(n || 0).toLocaleString('en-US');
 export const clock = ms => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 export const wait = ms => new Promise(r => setTimeout(r, ms));
 

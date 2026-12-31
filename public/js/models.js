@@ -212,7 +212,7 @@ const pedestal = m => { const g = new T.Group(), b = new T.Box3().setFromObject(
 
 const hexa = (r, d, c, b = 0.08) => mesh(slab(Array.from({ length: 6 }, (_, i) => [Math.cos(i * Math.PI / 3 + R) * r, Math.sin(i * Math.PI / 3 + R) * r]), d, b), c);
 /** Medalla hexagonal con un objeto encima. */
-function medal(c1, c2, item, s = 0.62, rot = [0.15, -0.35, 0]) {
+export function medal(c1, c2, item, s = 0.62, rot = [0.15, -0.35, 0]) {
   const b = new T.Box3().setFromObject(item), z = b.getSize(new T.Vector3()), m = b.getCenter(new T.Vector3()), k = (2 * s) / Math.max(z.x, z.y, z.z);
   item.position.sub(m); const w = at(group(item), [0, 0, 0.55], rot, k);
   return group([-1, 1].map(q => mesh(slab([[-0.24, 0], [0.24, 0], [0.24, -1], [0, -0.75], [-0.24, -1]], 0.06, 0.02), c1, [q * 0.38, -0.55, -0.15], [0, 0, q * 0.3])), hexa(1.12, 0.2, c1), at(group(hexa(0.88, 0.2, c2, 0.04)), [0, 0, 0.1]), w);
@@ -228,6 +228,8 @@ const M = {
   racha: () => medal('#ff4d3d', '#fff1c9', bolt(), 0.7, [0, -0.3, 0]), reto: () => medal('#1a3bff', '#cfe0ff', rocket(), 0.8, [0.1, -0.3, -0.5]), victoria: () => medal('#ffc02e', '#ff4d3d', crown(), 0.68, [0.35, 0, 0]),
   dias: () => medal('#ff8a3c', '#ffe9b8', star('#ff4d3d'), 0.64, [0, -0.3, 0]), todos: () => medal('#59d6c0', '#14305c', die(), 0.62, [0.5, -0.6, 0]), repisa: () => medal('#7a4a2a', '#ffe0a3', cup(), 0.75, [0.1, -0.3, 0]),
 };
+
+export const registerMedals = o => Object.assign(M, o);
 
 const props = { globe: () => group(globe()), die: () => die(), pencil, rocket: () => rocket(), bulb: () => bulb(), sudoku: () => sudoku(), pad, bolt: () => bolt(), mic, star: () => star(), gem: () => gem(), cup: () => cup() };
 export const opModel = (o, c) => op(o, c);
