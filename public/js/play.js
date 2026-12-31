@@ -34,7 +34,7 @@ function countdown({ paused, onTick, onEnd }) {
   const id = setInterval(step, 100), api = { spent: 0, start(sec, leftMs = sec * 1000) { last = performance.now(); total = sec * 1000; left = leftMs; warned = 0; on = true; onTick(left, total); }, stop() { step(); on = false; }, end() { on = false; clearInterval(id); } };
   return api;
 }
-const heartsHtml = n => `<span class="hearts" role="img" aria-label="${n} oportunidades">${Array.from({ length: LIVES }, (_, i) => `<i class="${i < n ? '' : 'off'}">${icon(i < n ? 'heart' : 'heart-break')}</i>`).join('')}</span>`;
+export const heartsHtml = n => `<span class="hearts" role="img" aria-label="${n} oportunidades">${Array.from({ length: LIVES }, (_, i) => `<i class="${i < n ? '' : 'off'}">${icon(i < n ? 'heart' : 'heart-break')}</i>`).join('')}</span>`;
 const timeHtml = '<div class="clockbar"><div class="tb"><i></i></div><b class="secs" role="timer" aria-label="Tiempo restante"></b></div>';
 const paintTime = (el, left, total, fmt) => { $('.tb i', el).style.transform = `scaleX(${left / total})`; const b = $('.secs', el), t = fmt(left); if (b.textContent !== t) b.textContent = t; $('.clockbar', el).classList.toggle('hot', left <= 5000); };
 

@@ -4,14 +4,14 @@ import { TROPHIES, AVATARS } from './models.js';
 
 const KEY = 'playbit:v1';
 const game = () => ({ rounds: 0, answered: 0, correct: 0, points: 0 });
-const IDS = ['flags', 'trivia', 'math', 'sudoku', 'memory', 'count', 'shadow', 'series', 'words'];
+const IDS = ['flags', 'trivia', 'math', 'sudoku', 'memory', 'count', 'shadow', 'series', 'words', 'drive'];
 const each = f => Object.fromEntries(IDS.map(k => [k, f()]));
 const fresh = () => ({
   name: 'Jugador ' + (100 + Math.floor(Math.random() * 900)), named: false, avatar: ['zorro', 'robot', 'dino', 'pan', 'gato', 'hongo'][Math.floor(Math.random() * 6)], points: 0,
   games: each(game),
-  count: { hardFlags: 0, voice: 0, swipePerfect: 0, triviaPerfect: 0, hardMath: 0, sudoku: 0, sudoku9: 0, memory: 0, sent: 0, wins: 0, losses: 0 },
+  count: { hardFlags: 0, voice: 0, swipePerfect: 0, triviaPerfect: 0, hardMath: 0, sudoku: 0, sudoku9: 0, memory: 0, gas: 0, sent: 0, wins: 0, losses: 0 },
   streak: 0, bestStreak: 0, days: {}, weeks: {}, ms: 0,
-  v: 2, levels: each(() => 1), stars: each(() => ({})), sudokuSave: null, ach: {}, shelf: Array(6).fill(null), vs: {}, seenVs: {}, sound: true, queue: [],
+  v: 2, levels: each(() => 1), stars: each(() => ({})), sudokuSave: null, best: { drive: 0 }, ach: {}, shelf: Array(6).fill(null), vs: {}, seenVs: {}, sound: true, queue: [],
 });
 const merge = (a, b) => { // completa partidas guardadas con versiones anteriores
   const o = { ...a };
@@ -57,6 +57,8 @@ export const ACHIEVEMENTS = [
   ['sombra', 'Cazasombras', 'Acierta 30 sombras', () => G('shadow').correct, 30],
   ['serie', 'En orden', 'Completa 30 series', () => G('series').correct, 30],
   ['letras', 'Buena letra', 'Acierta 30 palabras', () => G('words').correct, 30],
+  ['gasolina', 'Depósito lleno', 'Recoge 100 botes de gasolina', () => C().gas, 100],
+  ['volante', 'As del volante', 'Consigue 300 puntos en una carrera', () => state.best.drive, 300],
   ['racha', 'En racha', 'Encadena 15 aciertos seguidos', () => state.bestStreak, 15],
   ['dias', 'Constante', 'Juega 3 días seguidos', () => dayStreak(), 3],
   ['reto', 'Retador', 'Envía tu primer reto', () => C().sent, 1],
@@ -87,12 +89,12 @@ function addPoints(gameId, points) {
 }
 
 /** Anota una partida terminada. log = [{ diff, ok, points, mode }] (una entrada por pregunta). Completarla abre el nivel siguiente. */
-export function record({ game: id, level, versus, points, correct, total, ms, log = [], sudoku, done, stars = 0 }) {
+export function record({ game: id, level, versus, points, correct, total, ms, log = [], sudoku, cans = 0, done, stars = 0 }) {
   const g = G(id), c = C(), perfect = correct === total && total >= 10;
   let opened = 0;
   if (done && !versus) {
     state.stars[id][level] = Math.max(stars, state.stars[id][level] || 0);
-    if (level === state.levels[id] && level < TOP) opened = state.levels[id] = level + 1;
+    if (id !== 'drive' && level === state.levels[id] && level < TOP) opened = state.levels[id] = level + 1;
   }
   g.rounds++; g.answered += log.length; g.correct += correct; g.points += points; state.ms += ms;
   for (const a of log) { state.streak = a.ok ? state.streak + 1 : 0; state.bestStreak = Math.max(state.bestStreak, state.streak); }
@@ -105,6 +107,7 @@ export function record({ game: id, level, versus, points, correct, total, ms, lo
   if (id === 'math' && perfect && level >= 7) c.hardMath++;
   if (id === 'sudoku' && correct) { c.sudoku++; if (sudoku.size === 9) c.sudoku9++; }
   if (id === 'memory' && done) c.memory++;
+  if (id === 'drive') { c.gas += cans; state.best.drive = Math.max(state.best.drive, points); }
   const up = addPoints(id, points);
   save();
   return { ...up, opened, achievements: checkAchievements() };

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as c from '../public/js/core.js';
 import { TRIVIA } from '../public/js/trivia.js';
 import { ITEMS, memoryLevel, memoryScore, memoryStars } from '../public/js/kids.js';
+import { makeRoad, speedAt, rateOf, lenOf, driveStars, MAX } from '../public/js/road.js';
 import { COUNTRIES } from '../public/js/countries.js';
 
 test('niveles: empieza en 1 y los límites cuadran', () => {
@@ -103,4 +104,24 @@ test('sudoku: solución única en todos los niveles y dificultad creciente', () 
 test('versus: gana quien más puntos y, a igualdad, menos tiempo', () => {
   assert.ok(c.compareResults({ score: 10, ms: 9 }, { score: 5, ms: 1 }) > 0);
   assert.ok(c.compareResults({ score: 10, ms: 1 }, { score: 10, ms: 9 }) > 0);
+});
+
+test('Volantazo: misma carretera para la misma semilla, siempre con un carril libre alcanzable y cada vez más rápido', () => {
+  assert.ok(speedAt(0) === 20 && speedAt(500) > speedAt(100) && speedAt(1e6) <= 54);
+  assert.ok(rateOf('car', 3) < 1 && rateOf('car', 0) > 1 && rateOf('gas', 0) === 1);
+  for (let s = 0; s < 60; s++) {
+    const a = makeRoad(s), b = makeRoad(s); let prev = null; const seen = [];
+    for (let i = 0; i < 160; i++) {
+      const f = a.row(); assert.deepEqual(f, b.row()); assert.ok(f.open.length >= 1);
+      for (const o of f.items) { if (o.kind !== 'gas') assert.ok(!f.open.includes(o.lane)); else assert.ok(f.open.includes(o.lane)); if (o.kind === 'car') assert.ok(lenOf(o.type) > 4); }
+      if (prev) {
+        assert.ok(f.open.some(l => prev.open.some(p => Math.abs(l - p) <= 2)));
+        assert.ok(f.d - prev.d >= 27);
+        const time = (f.d - prev.d - 18.5) / speedAt(f.d); assert.ok(time > 0.4, `da tiempo a cambiar de carril: ${time.toFixed(2)} s`);
+      }
+      prev = f; seen.push(...f.items);
+    }
+    for (const f of seen.filter(o => o.kind === 'fence')) for (const c of seen) if (c.kind === 'car' && c.lane === f.lane) { const x = (f.d - c.k * c.d) / (1 - c.k), z = f.d - x; assert.ok(z < -14 || z > 149, 'ningún coche atraviesa una barricada'); }
+  }
+  assert.deepEqual([0, 100, 300, 600, MAX].map(driveStars), [0, 1, 2, 3, 3]);
 });

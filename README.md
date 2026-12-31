@@ -33,6 +33,7 @@ Al cambiar archivos de `vendor`, `flags`, `fonts` o `icons`, sube la versión `V
 - `core.js` puntos, niveles, generadores de preguntas y sudoku (sin interfaz, con pruebas)
 - `trivia.js` preguntas: añade filas `[dificultad, imagen, pregunta, correcta, 3 incorrectas]`
 - `kids.js` juegos infantiles: dibujos con su palabra (`ROWS`) y generadores de preguntas; `toys.js` sus modelos 3D
+- `road.js` carretera de Volantazo con semilla (sin interfaz, con pruebas); `cars.js` coches, objetos y ciudad en 3D; `drive.js` la partida
 - `pics.js` ilustraciones low poly de las preguntas (la imagen no debe delatar la respuesta)
 - `models.js` modelos 3D, avatares y trofeos (con su nivel); `stage.js` los dibuja
 - `store.js` progreso y logros; `backend.js` ranking y retos; `play.js` partidas; `app.js` pantallas
@@ -45,13 +46,15 @@ Al cambiar archivos de `vendor`, `flags`, `fonts` o `icons`, sube la versión `V
 - Hay 3 oportunidades y tiempo límite por pregunta (en sudoku, por tablero). Al agotar las oportunidades se pasa al resultado; se conservan los puntos ganados, pero el nivel no se completa.
 - Las rondas mezclan los tipos de pregunta: banderas (deslizar, opciones, voz), mates (elegir, escribir, las 4 operaciones), trivia (todos los temas).
 - Los juegos infantiles leen la pregunta en voz alta (si el sonido está activado) y tienen un botón para repetirla. Parejas no tiene oportunidades: solo tiempo, y resta puntos a partir de cierto número de fallos.
+- Volantazo: 4 carriles (2 de ida y 2 de vuelta), 3 corazones y sin final. Cada fila de obstáculos deja al menos un carril libre y la velocidad sube con la distancia. En un reto, los dos recorren la misma carretera.
 - Voz: vale el nombre del país dentro de una frase y se toleran errores de escucha parecidos (b/v, s/z, h...). El silencio o el ruido no gastan intento; dos países equivocados, sí. Usa el reconocimiento del navegador (Chrome, Edge y Safari); si no existe o no hay permiso, se escribe.
 - Puntos por acierto: 10 en el nivel 1 y 5 más por nivel. Verdadero o falso × 0,6; escribir × 1,4; voz × 1,6.
 - Nivel de jugador n: empieza en 250·(n-1)·n puntos (nivel 2: 500, nivel 5: 5,000, nivel 10: 22,500).
 - Sudoku: de 60 a 580 puntos. Cada error resta 10 % y cada pista 15 %; hay 3 pistas por tablero.
 - Parejas: de 60 a 420 puntos por tablero.
+- Volantazo: +10 por bote de gasolina, −20 por barricada (nunca baja de 0) y hasta 2,000 por carrera.
 - Ganar un reto: +50. Los retos no abren niveles.
 
-Los puntos los calcula el dispositivo; el servidor limita cada ronda a 900, pero no impide que alguien con conocimientos técnicos se invente rondas. Si el ranking llega a tener premios, hay que validar las respuestas en el servidor.
+Los puntos los calcula el dispositivo; el servidor limita cada ronda a 900 (2,000 en Volantazo), pero no impide que alguien con conocimientos técnicos se invente rondas. Si el ranking llega a tener premios, hay que validar las respuestas en el servidor.
 
 Créditos: Three.js (MIT), flag-icons (MIT), world-countries (ODbL), Phosphor Icons (MIT), Figtree y Modak (OFL).

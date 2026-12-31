@@ -33,6 +33,25 @@ export function sound(n) {
   } catch { /* sin audio */ }
   if (n === 'no') navigator.vibrate?.(60);
 }
+/** Explosión: ruido filtrado que cae y un golpe grave. */
+export function boom(big = 1) {
+  if (!state.sound || mute) return;
+  try {
+    ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
+    const t = ac.currentTime, len = 0.7 * big, b = ac.createBuffer(1, ac.sampleRate * len, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2;
+    const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), o = ac.createOscillator(), h = ac.createGain(); n.buffer = b; f.type = 'lowpass'; f.frequency.setValueAtTime(2400, t); f.frequency.exponentialRampToValueAtTime(120, t + len); g.gain.value = 0.4;
+    n.connect(f).connect(g).connect(ac.destination); o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(34, t + 0.4); h.gain.setValueAtTime(0.35, t); h.gain.exponentialRampToValueAtTime(0.001, t + 0.45); o.connect(h).connect(ac.destination); n.start(t); o.start(t); o.stop(t + 0.5);
+  } catch { /* sin audio */ }
+}
+/** Motor: start(), set(0 a 1, o -1 en pausa) y stop(). */
+export function motor() {
+  let o, g, f;
+  return {
+    start() { if (o || !state.sound) return; try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); o = ac.createOscillator(); g = ac.createGain(); f = ac.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.value = 50; f.type = 'lowpass'; f.frequency.value = 260; g.gain.value = 0; o.connect(f).connect(g).connect(ac.destination); o.start(); } catch { o = null; } },
+    set(v) { if (!o) return; const t = ac.currentTime; g.gain.setTargetAtTime(v < 0 ? 0 : 0.05, t, 0.08); o.frequency.setTargetAtTime(48 + Math.max(0, v) * 75, t, 0.1); f.frequency.setTargetAtTime(240 + Math.max(0, v) * 420, t, 0.1); },
+    stop() { try { g?.gain.setTargetAtTime(0, ac.currentTime, 0.05); o?.stop(ac.currentTime + 0.3); } catch { /* ya parado */ } o = null; },
+  };
+}
 // Todos los botones y enlaces suenan; los que ya tienen sonido propio se excluyen
 const OWN = '.opt,.tf button,.pad button,.keys button,.c,.lvc,.achs button,.party *,[data-do=go],[data-do=hint],.mic,.ear,.mc,.lets button';
 document.addEventListener('click', e => { const b = e.target.closest?.('button,a[href]'); if (b && !b.disabled && !b.matches(OWN)) sound('tap'); }, true);
