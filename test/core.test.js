@@ -136,5 +136,5 @@ test('Volantazo: misma carretera para la misma semilla, siempre con un carril li
     for (const k of ['gas', 'oil', 'hole', 'fence', 'car']) assert.ok(seen.some(o => o.kind === k), k);
     for (const f of seen.filter(o => o.kind === 'fence')) for (const c of seen) if (c.kind === 'car' && c.lane === f.lane) { const x = (f.d - c.k * c.d) / (1 - c.k), z = f.d - x; assert.ok(z < -14 || z > 149, 'ningún coche atraviesa una barricada'); }
   }
-  assert.deepEqual([0, 100, 300, 600, MAX].map(driveStars), [0, 1, 2, 3, 3]);
+  assert.deepEqual([0, 50, 150, 300, MAX].map(driveStars), [0, 1, 2, 3, 3]);
 });

@@ -7,6 +7,7 @@ import { paint, live } from './stage.js';
 import { playRound, playSudoku, playMemory, LIGHT } from './play.js';
 import { playDrive } from './drive.js';
 import { GAS, LOSS } from './road.js';
+import './avatares.js';
 import './toys.js';
 import { levelUp, achieve, nextItem, paintOf, afterParty, dropParty, flush, setBlocked } from './party.js';
 import { connect } from './backend.js';
@@ -326,7 +327,7 @@ function stats() {
     <div class="stgrid"><section class="box"><header><span class="gre">${icon('target')}</span><div><h2>Aciertos</h2><p>${asked ? `${num(hit)} de ${num(asked)} preguntas` : 'Aún sin preguntas'}</p></div><strong>${pct} %</strong></header>${slide(pct / 100)}</section>
     <section class="box"><header><span class="yel">${icon('clock')}</span><div><h2>Puntos de la semana</h2><p>${diff === null ? `${num(week)} esta semana` : `${icon(diff < 0 ? 'trend-down' : 'trend-up')}${diff < 0 ? '−' : '+'}${Math.abs(diff)} % frente a la anterior`}</p></div></header>
       <div class="bars" role="group" aria-label="Puntos por día">${days.map((d, i) => `<button data-do="day" data-v="${i}" aria-pressed="${i === today}" aria-label="${long(d.d)}, ${num(d.pts)} puntos"><span class="col"><i style="--h:${d.pts / max};--i:${i}"><em>${num(d.pts)}</em></i></span><small>${d.d.toLocaleDateString('es', { weekday: 'short' }).replace('.', '')}</small></button>`).join('')}</div></section>
-    <section class="box"><header><span class="lil">${icon('game-controller')}</span><div><h2>Por juego</h2><p>${time} jugando</p></div></header><ul class="per">${gs.map(([k, g]) => { const w = WHOLE[k] && state.count[WHOLE[k]], p = WHOLE[k] ? null : g.answered ? g.correct / g.answered : 0; return `<li>${img(GAMES[k].card, 128)}<div><p><b>${GAMES[k].name}</b><span>${WHOLE[k] ? (g.rounds ? k === ENDLESS ? `${num(w)} botes` : `${w} ${w === 1 ? 'completado' : 'completados'}` : 'Sin jugar') : g.answered ? `${Math.round(p * 100)} % de aciertos` : 'Sin jugar'}</span></p>${slide(p ?? (k === ENDLESS ? Math.min(1, state.best.drive / 600) : g.rounds ? w / g.rounds : 0))}<small>${k === ENDLESS ? `Récord ${num(state.best.drive)}` : `Nivel ${state.levels[k]} de ${TOP}`}</small></div></li>`; }).join('')}</ul></section></div></section>`,
+    <section class="box"><header><span class="lil">${icon('game-controller')}</span><div><h2>Por juego</h2><p>${time} jugando</p></div></header><ul class="per">${gs.map(([k, g]) => { const w = WHOLE[k] && state.count[WHOLE[k]], p = WHOLE[k] ? null : g.answered ? g.correct / g.answered : 0; return `<li>${img(GAMES[k].card, 128)}<div><p><b>${GAMES[k].name}</b><span>${WHOLE[k] ? (g.rounds ? k === ENDLESS ? `${num(w)} botes` : `${w} ${w === 1 ? 'completado' : 'completados'}` : 'Sin jugar') : g.answered ? `${Math.round(p * 100)} % de aciertos` : 'Sin jugar'}</span></p>${slide(p ?? (k === ENDLESS ? Math.min(1, state.best.drive / 300) : g.rounds ? w / g.rounds : 0))}<small>${k === ENDLESS ? `Récord ${num(state.best.drive)}` : `Nivel ${state.levels[k]} de ${TOP}`}</small></div></li>`; }).join('')}</ul></section></div></section>`,
   { day: v => $$('.bars button', view).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)) });
 }
 

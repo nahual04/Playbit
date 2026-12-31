@@ -25,7 +25,7 @@ export const SCHEMA = [
 
 const GAMES = ['flags', 'trivia', 'math', 'sudoku', 'memory', 'count', 'shadow', 'series', 'words', 'drive'];
 const MAX_ROUND = 900; // techo de una ronda perfecta del nivel 10
-const MAX_DRIVE = 2000; // Volantazo no tiene fin: tope de una carrera (MAX en road.js)
+const MAX_DRIVE = 1000; // Volantazo no tiene fin: tope de una carrera (MAX en road.js)
 const MAX_BODY = 65536;
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 

@@ -2,7 +2,7 @@
 import { rng } from './core.js';
 
 export const LANES = [-4.65, -1.55, 1.55, 4.65]; // 0 y 1 vienen de frente; 2 y 3 van en tu sentido
-export const GAS = 10, LOSS = { fence: 20, hole: 15, oil: 10 }, MAX = 2000, VIEW = 150;
+export const GAS = 5, LOSS = { fence: 10, hole: 8, oil: 5 }, MAX = 1000, VIEW = 150;
 export const TOPV = 62;
 /** Velocidad (m/s) según lo recorrido: sale a 25 y gana 0.42 cada segundo. */
 export const speedAt = s => Math.min(TOPV, Math.sqrt(625 + 0.84 * Math.max(0, s)));
@@ -35,4 +35,4 @@ export function makeRoad(seed) {
   };
   return { row, /** Objetos que ya hay que tener preparados al ir por el metro s. */ until(s) { const a = []; while (d < s + VIEW / 0.7 + 10) a.push(...row().items); return a; } };
 }
-export const driveStars = p => (p >= 600 ? 3 : p >= 300 ? 2 : p >= 100 ? 1 : 0);
+export const driveStars = p => (p >= 300 ? 3 : p >= 150 ? 2 : p >= 50 ? 1 : 0);

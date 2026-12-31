@@ -34,6 +34,7 @@ Al cambiar archivos de `flags`, `fonts` o `icons`, sube la versión `V` de `publ
 - `trivia.js` preguntas: añade filas `[dificultad, imagen, pregunta, correcta, 3 incorrectas]`
 - `kids.js` juegos infantiles: dibujos con su palabra (`ROWS`) y generadores de preguntas; `toys.js` sus modelos 3D
 - `trivia.js` y `trivia-mas.js` 360 preguntas de trivia, 120 por dificultad
+- `avatares.js` avatares que se desbloquean por nivel (los niveles, en `AVATARS` de `models.js`)
 - `road.js` carretera de Volantazo con semilla (sin interfaz, con pruebas); `cars.js` coches, objetos y ciudad en 3D; `drive.js` la partida
 - `pics.js` ilustraciones low poly de las preguntas (la imagen no debe delatar la respuesta)
 - `models.js` modelos 3D, avatares y trofeos (con su nivel); `stage.js` los dibuja
@@ -54,9 +55,9 @@ Al cambiar archivos de `flags`, `fonts` o `icons`, sube la versión `V` de `publ
 - Nivel de jugador n: empieza en 250·(n-1)·n puntos (nivel 2: 500, nivel 5: 5,000, nivel 10: 22,500).
 - Sudoku: de 60 a 580 puntos. Cada error resta 10 % y cada pista 15 %; hay 3 pistas por tablero.
 - Parejas: de 60 a 420 puntos por tablero.
-- Volantazo: +10 por bote de gasolina, −20 por barricada, −15 por bache y −10 por charco de aceite (nunca baja de 0) y hasta 2,000 por carrera.
+- Volantazo: +5 por bote de gasolina, −10 por barricada, −8 por bache y −5 por charco de aceite (nunca baja de 0) y hasta 1,000 por carrera.
 - Ganar un reto: +50. Los retos no abren niveles.
 
-Los puntos los calcula el dispositivo; el servidor limita cada ronda a 900 (2,000 en Volantazo), pero no impide que alguien con conocimientos técnicos se invente rondas. Si el ranking llega a tener premios, hay que validar las respuestas en el servidor.
+Los puntos los calcula el dispositivo; el servidor limita cada ronda a 900 (1,000 en Volantazo), pero no impide que alguien con conocimientos técnicos se invente rondas. Si el ranking llega a tener premios, hay que validar las respuestas en el servidor.
 
 Créditos: Three.js (MIT), flag-icons (MIT), world-countries (ODbL), Phosphor Icons (MIT), Figtree y Modak (OFL).

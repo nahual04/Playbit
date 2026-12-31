@@ -120,9 +120,13 @@ const A = {
     mesh(ball(0.88, 1), '#d63a48', [0, 0.1, 0], [], [1.02, 0.92, 0.95]), mesh(ball(0.55, 1), '#e85562', [0, -0.18, 0.62], [], [1.1, 0.7, 0.9]), dots(0.06, 1.05, 0.18, 0.06),
     [-1, 1].map(s => mesh(cone(0.07, 0.17, 4), '#ffffff', [s * 0.24, -0.44, 0.92], [Math.PI, 0, 0])), eyes(0.38, 0.62, 0.36, 0.2, { white: '#ffe37a' }), mesh(cone(0.17, 0.35, 4), '#ff8a3c', [0, 0.96, 0.2], [0.2, 0.78, 0])),
 };
+/** Añade los de avatares.js. */
+export const addAvatars = o => Object.assign(A, o);
 export const AVATARS = [
   ['zorro', 'Zorro', 1], ['robot', 'Robot', 1], ['dino', 'Dino', 1], ['pan', 'Tostada', 1], ['gato', 'Gato', 1], ['hongo', 'Seta', 1],
-  ['pingu', 'Pingüino', 2], ['cactus', 'Cactus', 3], ['pulpo', 'Pulpo', 5], ['buho', 'Búho', 7], ['astro', 'Astronauta', 10], ['dragon', 'Dragón', 15],
+  ['pingu', 'Pingüino', 2], ['cactus', 'Cactus', 3], ['rana', 'Rana', 4], ['pulpo', 'Pulpo', 5], ['panda', 'Panda', 6],
+  ['buho', 'Búho', 7], ['abeja', 'Abeja', 8], ['conejo', 'Conejo', 9], ['astro', 'Astronauta', 10], ['tiburon', 'Tiburón', 11], ['ninja', 'Ninja', 12],
+  ['pirata', 'Pirata', 13], ['monstruo', 'Monstruo', 14], ['dragon', 'Dragón', 15], ['mago', 'Mago', 16], ['alien', 'Extraterrestre', 18], ['unicornio', 'Unicornio', 20], ['leon', 'Rey león', 25],
 ].map(([id, name, level]) => ({ id, name, level }));
 
 /* ---------- objetos ---------- */

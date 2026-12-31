@@ -11,7 +11,7 @@ const fresh = () => ({
   games: each(game),
   count: { hardFlags: 0, voice: 0, swipePerfect: 0, triviaPerfect: 0, hardMath: 0, sudoku: 0, sudoku9: 0, memory: 0, gas: 0, sent: 0, wins: 0, losses: 0 },
   streak: 0, bestStreak: 0, days: {}, weeks: {}, ms: 0,
-  v: 2, levels: each(() => 1), stars: each(() => ({})), sudokuSave: null, best: { drive: 0 }, ach: {}, shelf: Array(6).fill(null), vs: {}, seenVs: {}, sound: true, queue: [],
+  v: 2, levels: each(() => 1), stars: each(() => ({})), sudokuSave: null, best: { drive: 0, half: true }, ach: {}, shelf: Array(6).fill(null), vs: {}, seenVs: {}, sound: true, queue: [],
 });
 const merge = (a, b) => { // completa partidas guardadas con versiones anteriores
   const o = { ...a };
@@ -19,7 +19,9 @@ const merge = (a, b) => { // completa partidas guardadas con versiones anteriore
   return o;
 };
 /** Pasa a 10 niveles por juego las partidas guardadas con la primera versión. */
-const upgrade = s => { if (s && !s.v) { s.v = 2; s.levels = { flags: 1, trivia: 1, math: 1, sudoku: Math.min(TOP, s.sudokuLevel || 1) }; s.sudokuSave = null; } return s; };
+const upgrade = s => { if (s && !s.v) { s.v = 2; s.levels = { flags: 1, trivia: 1, math: 1, sudoku: Math.min(TOP, s.sudokuLevel || 1) }; s.sudokuSave = null; }
+  if (s?.best && !s.best.half) s.best = { drive: Math.round(s.best.drive / 2), half: true }; // Volantazo pasó a dar la mitad de puntos: el récord se ajusta para poder superarlo
+  return s; };
 let saved = null;
 try { saved = JSON.parse(localStorage.getItem(KEY)); } catch { /* sin almacenamiento */ }
 export const state = merge(fresh(), upgrade(saved) || {});
@@ -64,7 +66,7 @@ export const ACHIEVEMENTS = [
   ['serie', 'En orden', 'Completa 30 series', () => G('series').correct, 30],
   ['letras', 'Buena letra', 'Acierta 30 palabras', () => G('words').correct, 30],
   ['gasolina', 'Depósito lleno', 'Recoge 100 botes de gasolina', () => C().gas, 100],
-  ['volante', 'As del volante', 'Consigue 300 puntos en una carrera', () => state.best.drive, 300],
+  ['volante', 'As del volante', 'Consigue 150 puntos en una carrera', () => state.best.drive, 150],
   ['racha', 'En racha', 'Encadena 15 aciertos seguidos', () => state.bestStreak, 15],
   ['dias', 'Constante', 'Juega 3 días seguidos', () => dayStreak(), 3],
   ['reto', 'Retador', 'Envía tu primer reto', () => C().sent, 1],
