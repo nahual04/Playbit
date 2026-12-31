@@ -23,7 +23,7 @@ Para probarlo en tu equipo: `npm install`, y después `npm run dev:cloudflare` o
 
 **Servidor propio con Node.** Hace falta disco persistente para la base y HTTPS (sin HTTPS no hay instalación, modo sin conexión ni micrófono). Hay un `Dockerfile`; monta un volumen en `/app/data`.
 
-**GitHub Pages (solo juego en solitario, sin ranking ni retos).** Actívalo en Settings > Pages > Source > GitHub Actions; `.github/workflows/pages.yml` publica `public/`.
+**GitHub Pages (solo juego en solitario, sin ranking ni retos).** Settings > Pages > Source > Deploy from a branch, rama `main`, carpeta `/ (root)`. El `index.html` de la raíz lleva a `public/`.
 
 `api.js` contiene la API y las tablas, comunes a Node y Cloudflare. Las tablas nuevas se añaden a `SCHEMA`; en una base de D1 ya creada hay que aplicarlas a mano (`npx wrangler d1 execute`).
 Al cambiar archivos de `vendor`, `flags`, `fonts` o `icons`, sube la versión `V` de `public/sw.js`.
