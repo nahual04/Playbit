@@ -6,6 +6,7 @@ import { paint, live } from './stage.js';
 import { playRound, playSudoku } from './play.js';
 import { levelUp, achieve, nextItem, paintOf, afterParty, dropParty, flush, setBlocked } from './party.js';
 import { connect } from './backend.js';
+import { openSplash } from './splash.js';
 
 const view = $('#view'), nav = $('#nav'), layer = $('#layer');
 const inClaude = !!window.claude?.use;
@@ -67,7 +68,7 @@ const FLOATS = [['pencil', 'c', 0.95], ['die', 'd', 0.72], ['gem', 'e', 0.9], ['
 let homeAt = 1, shown = null; // puntos que ya se animaron en el marcador
 function home() {
   const L = levelInfo(state.points), h = new Date().getHours(), today = state.days[dayKey()] || 0;
-  mount(view, `<section class="home">
+  mount(view, `<section class="home${state.points > 999 ? ' wide' : ''}">
     ${FLOATS.map(([m, c, z]) => canvas(m, { zoom: z, sway: 0.5, rot: m === 'pencil' ? [0.1, -0.3, -0.5] : m === 'die' ? [0.5, -0.6, 0.15] : [0.2, -0.3, 0.1] }, 'float f-' + c)).join('')}
     <header class="pill"><a class="who" href="#perfil"><span class="face">${img('avatar:' + state.avatar, 128)}</span><span><small>${h < 6 || h >= 20 ? 'Buenas noches' : h < 13 ? 'Buenos días' : 'Buenas tardes'}</small><b>${esc(state.name)}</b></span></a>
       <a class="ico bell" href="#retos" aria-label="Retos pendientes">${icon('bell')}</a><a class="lvl" href="#perfil" aria-label="Nivel ${L.level}" style="--p:${L.pct}"><b>${L.level}</b></a></header>
@@ -306,14 +307,20 @@ async function install() {
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
 
 /* ---------- arranque ---------- */
-let booted = false;
+let booted = false, splash = null, setLoaded;
+const loaded = new Promise(r => { setLoaded = r; }); // en claude.ai, el progreso guardado puede traer otro avatar
+if (!inClaude) setLoaded();
 const again = async () => { if (net.kind === 'local') { net = await connect(); } if (net.kind !== 'local') { await sync(); refreshInbox(); } };
 addEventListener('online', again);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && booted) again(); });
-Promise.all([document.fonts?.load('800 40px Figtree'), document.fonts?.load('40px Modak')]).catch(() => {}).finally(() => { if (location.hash === '#jugar') history.replaceState(null, '', '#inicio'); route(); });
+Promise.all([document.fonts?.load('800 40px Figtree'), document.fonts?.load('40px Modak')]).catch(() => {}).finally(async () => {
+  if (location.hash === '#jugar') history.replaceState(null, '', '#inicio');
+  splash = openSplash(state.avatar, loaded); await splash.done; $('meta[name=theme-color]').content = '#4f9ae8'; route();
+});
 connect().then(async n => {
   net = n; booted = true;
-  if (net.load) { try { if (adopt(await net.load()) && current === 'inicio') route(); } catch { /* se queda lo local */ } }
+  if (net.load) { try { if (adopt(await net.load())) { splash?.setAvatar(state.avatar); if (current === 'inicio') route(); } } catch { /* se queda lo local */ } }
+  setLoaded();
   if (['ranking', 'retos', 'reto'].includes(current)) route();
   if (net.kind !== 'local') { if (state.queue.length || net.kind === 'artifact') await sync(); refreshInbox(); }
 });

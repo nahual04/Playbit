@@ -24,6 +24,7 @@ Al cambiar archivos de `vendor`, `flags`, `fonts` o `icons`, sube la versión `V
 - `pics.js` ilustraciones low poly de las preguntas (la imagen no debe delatar la respuesta)
 - `models.js` modelos 3D, avatares y trofeos (con su nivel); `stage.js` los dibuja
 - `store.js` progreso y logros; `backend.js` ranking y retos; `play.js` partidas; `app.js` pantallas
+- `splash.js` pantalla de inicio con el avatar del jugador (el cielo y el título están en `index.html`)
 - `party.js` subida de nivel y logros a pantalla completa; `fx.js` sonidos sintetizados, confeti y contadores
 
 ## Reglas
