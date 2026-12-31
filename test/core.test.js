@@ -4,7 +4,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import * as c from '../public/js/core.js';
 import { TRIVIA } from '../public/js/trivia.js';
 import { ITEMS, memoryLevel, memoryScore, memoryStars } from '../public/js/kids.js';
-import { makeRoad, speedAt, rateOf, lenOf, driveStars, MAX } from '../public/js/road.js';
+import { HANG, plain, isLetter, hangPoints } from '../public/js/frases.js';
+import { makeSquad, makeWorld, FOES, airStars } from '../public/js/squad.js';
+import { makeRoad, makeCop, LANES, speedAt, rateOf, lenOf, driveStars, MAX } from '../public/js/road.js';
 import { COUNTRIES } from '../public/js/countries.js';
 
 test('niveles: empieza en 1 y los límites cuadran', () => {
@@ -71,20 +73,14 @@ test('voz: con la frase a medias solo vale el nombre completo', () => {
   assert.ok(!c.hasLonger('CU'));
 });
 test('juegos infantiles: reproducibles, sin repetir y con una sola respuesta', () => {
-  const plain = i => i.word.toUpperCase();
-  for (const g of ['count', 'shadow', 'series', 'words']) for (let level = 1; level <= c.TOP; level++) for (let s = 0; s < 40; s++) {
+  for (const g of ['count', 'shadow', 'series']) for (let level = 1; level <= c.TOP; level++) for (let s = 0; s < 40; s++) {
     const a = c.makeRound(g, { level }, s); assert.equal(a.length, 10); assert.deepEqual(a, c.makeRound(g, { level }, s));
-    if (g === 'shadow' || g === 'words') assert.equal(new Set(a.map(q => q.key)).size, 10, g);
+    if (g === 'shadow') assert.equal(new Set(a.map(q => q.key)).size, 10, g);
     for (const q of a) {
       assert.ok(c.secondsFor(q, level) >= 12);
       if (q.options) { assert.ok(q.options.includes(q.answer)); assert.equal(new Set(q.options).size, q.options.length); assert.ok(q.options.length >= 3); }
       if (g === 'count') { const n = q.spots.filter(Boolean); assert.ok(q.type === 'todos' ? n.length === +q.answer : [...new Set(n.map(x => x[0]))].some(k => n.filter(x => x[0] === k).length === +q.answer)); }
       if (g === 'series') { assert.equal(q.seq[q.at], q.answer); if (q.type === 'num') assert.ok(q.seq.every(v => +v >= 0)); else { const p = [2, 3, 4].find(p => q.seq.every((v, i) => i < p || v === q.seq[i - p])); assert.ok(p && q.seq.length >= p * 2, 'el patrón se ve dos veces'); } }
-      if (g === 'words') {
-        const w = ITEMS.find(i => i.key === q.key); assert.equal(plain(w), q.word);
-        if (q.mode === 'gap') assert.equal(q.word[q.at], q.answer);
-        if (q.mode === 'spell') { assert.equal([...q.tiles].sort().join(), [...q.word].sort().join()); assert.notEqual(q.tiles.join(''), q.word); }
-      }
     }
   }
 });
@@ -118,7 +114,7 @@ test('versus: gana quien más puntos y, a igualdad, menos tiempo', () => {
 });
 
 test('Volantazo: misma carretera para la misma semilla, siempre con un carril libre alcanzable y cada vez más rápido', () => {
-  assert.ok(speedAt(0) === 25 && speedAt(500) > speedAt(100) && speedAt(1e6) <= 62);
+  assert.ok(speedAt(0) === 25 && speedAt(500) > speedAt(100) && speedAt(1e6) > 900, 'sin tope de velocidad');
   assert.ok(rateOf('car', 3) < 1 && rateOf('car', 0) > 1 && rateOf('gas', 0) === 1);
   for (let s = 0; s < 60; s++) {
     const a = makeRoad(s), b = makeRoad(s); let prev = null; const seen = [];
@@ -136,5 +132,24 @@ test('Volantazo: misma carretera para la misma semilla, siempre con un carril li
     for (const k of ['gas', 'oil', 'hole', 'fence', 'car']) assert.ok(seen.some(o => o.kind === k), k);
     for (const f of seen.filter(o => o.kind === 'fence')) for (const c of seen) if (c.kind === 'car' && c.lane === f.lane) { const x = (f.d - c.k * c.d) / (1 - c.k), z = f.d - x; assert.ok(z < -14 || z > 149, 'ningún coche atraviesa una barricada'); }
   }
-  assert.deepEqual([0, 50, 150, 300, MAX].map(driveStars), [0, 1, 2, 3, 3]);
+  assert.deepEqual([0, 40, 90, 160, MAX].map(driveStars), [0, 1, 2, 3, 3]);
+});
+
+test('Volantazo: el policía persigue, avisa antes de embestir y se puede esquivar o recibir el golpe', () => {
+  const drive = dodge => { const c = makeCop('a'), seen = []; let x = LANES[2], t = 0, aim = 0, s = 0, target = x; for (; t < 60; t += 1 / 60) { s += 30 / 60; if (dodge && aim && t > aim + 0.3) { target = c.lane === 3 ? LANES[2] : LANES[c.lane + 1]; aim = 0; } x += (target - x) * 0.2; const e = c.step(1 / 60, { s, v: 30, x, things: [], safe: 0 }); if (e) seen.push([e, t]); if (e === 'aim') aim = t; } return seen; };
+  const hit = drive(false), miss = drive(true), at = (l, k) => l.find(e => e[0] === k)?.[1];
+  assert.equal(hit[0][0], 'in'); assert.ok(at(hit, 'hit') - at(hit, 'aim') > 0.7, 'da tiempo a reaccionar'); assert.ok(!at(miss, 'hit') && at(miss, 'miss') && at(miss, 'out'));
+  const c = makeCop('b'); let e, s = 0; for (let i = 0; i < 9000 && e !== 'wreck'; i++) { s += 0.5; e = c.step(1 / 60, { s, v: 30, x: LANES[1], things: c.on && c.z < 12 ? [{ kind: 'fence', k: 1, lane: c.lane, d: s - c.z }] : [], safe: 1 }); } assert.equal(e, 'wreck'); assert.ok(!c.on);
+});
+test('ahorcado: respuestas válidas, sin repetir, palabras primero y frases después', () => {
+  assert.equal(HANG.length, c.TOP); const all = new Set();
+  HANG.forEach((l, i) => { assert.ok(l.length >= 30, `nivel ${i + 1}: ${l.length}`); for (const o of l) { assert.ok(!all.has(o.text) || i > 0 && i < 5, o.text); all.add(o.text); assert.ok(o.hint && [...o.text].every(x => isLetter(x) || /[ ,]/.test(x)), o.text); assert.ok(o.text.split(' ').every(w => w.length <= 14), o.text); assert.equal(i < 5, !o.text.includes(' '), o.text); } assert.equal(new Set(l.map(o => o.text)).size, l.length); });
+  assert.equal(plain('pingüino ñandú'), 'PINGUINO ÑANDU');
+  for (let level = 1; level <= c.TOP; level++) { const a = c.makeRound('words', { level }, 7); assert.equal(a.length, 5); assert.deepEqual(a, c.makeRound('words', { level }, 7)); let seen = []; const rounds = Math.floor(HANG[level - 1].length / 5); for (let k = 0; k < rounds; k++) seen.push(...c.makeRound('words', { level }, k, seen).map(q => q.id)); assert.equal(new Set(seen).size, seen.length); assert.ok(hangPoints(c.pointsFor(level), 0) * 5 <= 900 && hangPoints(c.pointsFor(level), 6) > 0); for (const q of a) assert.ok(c.secondsFor(q, level) >= 40); }
+});
+test('Escuadrón: mismas oleadas para la misma semilla y cada vez más enemigos', () => {
+  const a = makeSquad('x'), b = makeSquad('x'), l = a.until(240); assert.deepEqual(l, b.until(240)); const per = [0, 60, 120, 180].map(t => l.filter(o => o.t >= t && o.t < t + 60).reduce((s, o) => s + FOES[o.type].cost, 0)); assert.ok(per.every((v, i) => !i || v > per[i - 1]), per.join());
+  for (const k in FOES) { const f = l.filter(o => o.type === k); assert.ok(f.length, k); assert.ok(f[0].t >= FOES[k].from); } assert.ok(l.every(o => Math.abs(o.x) <= 1.2));
+  const B = { x: 9.5, top: -19, bot: 19 }, run = () => { const w = makeWorld('y', B); let i = 0; while (!w.over && w.t < 300) w.tick(1 / 60, { x: Math.sin(i++ / 70) * 7, z: 12 }); return w; }, w = run();
+  assert.ok(w.over && w.kills > 5 && w.lives === 0); assert.equal(run().t, w.t); assert.deepEqual([0, 30, 75, 150].map(airStars), [0, 1, 2, 3]);
 });

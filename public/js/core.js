@@ -1,7 +1,8 @@
 // Lógica del juego sin DOM: azar con semilla, puntos, niveles y generadores de preguntas.
 import { COUNTRIES } from './countries.js';
 import { TRIVIA } from './trivia.js';
-import { countQuestions, shadowQuestions, seriesQuestions, wordQuestions, kidSeconds, makeMemory } from './kids.js';
+import { countQuestions, shadowQuestions, seriesQuestions, kidSeconds, makeMemory } from './kids.js';
+import { hangQuestions, hangSeconds } from './frases.js';
 
 /* ---------- azar reproducible: la misma semilla da la misma partida a los dos rivales ---------- */
 export function rng(seed) {
@@ -46,7 +47,8 @@ export function ladder(level, n = ROUND_LEN) {
 /** Segundos para responder: aprietan al subir de nivel; hablar y escribir llevan más. */
 export function secondsFor(q, level) {
   const k = level - 1;
-  if (['count', 'shadow', 'series', 'words'].includes(q.kind)) return kidSeconds(q, level);
+  if (q.kind === 'hang') return hangSeconds(q, level);
+  if (['count', 'shadow', 'series'].includes(q.kind)) return kidSeconds(q, level);
   if (q.kind === 'flag') return Math.round(16 - k * 0.8 + (q.mode === 'voice' ? 12 : 0));
   if (q.kind === 'trivia') return 22 - k;
   return Math.round({ 1: 15, 2: 24, 3: 38 }[q.diff] - k * 0.5 + (q.mode === 'write' ? 5 : 0));
@@ -187,7 +189,7 @@ export const questionId = q => q.code || q.key || q.id || (q.kind === 'count' ? 
 export function makeRound(game, cfg, seed, seen = []) {
   const at = new Map(seen.map((id, i) => [id, i + 1])), rec = id => at.get(id) || 0;
   const r = rng(`${game}:${seed}`);
-  return { flags: flagQuestions, trivia: triviaQuestions, math: mathQuestions, count: countQuestions, shadow: shadowQuestions, series: seriesQuestions, words: wordQuestions }[game](r, cfgLevel(cfg), rec);
+  return { flags: flagQuestions, trivia: triviaQuestions, math: mathQuestions, count: countQuestions, shadow: shadowQuestions, series: seriesQuestions, words: hangQuestions }[game](r, cfgLevel(cfg), rec);
 }
 
 export const memoryDeck = (cfg, seed) => makeMemory(cfg, rng(`memory:${seed}`));

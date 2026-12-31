@@ -77,7 +77,7 @@ export function bake(g) {
   return sets.map(([p, c, n], i) => { if (!p.length) return null; const q = new T.BufferGeometry(); q.setAttribute('position', join(p)); q.setAttribute('color', join(c)); if (!i) q.setAttribute('normal', join(n)); return q; });
 }
 const baked = new Map();
-const spawn = (key, make) => { if (!baked.has(key)) baked.set(key, bake(make())); const o = new T.Group(); baked.get(key).forEach((q, i) => { if (!q) return; const m = new T.Mesh(q, i ? shine : lit); m.castShadow = !i; m.receiveShadow = !i; o.add(m); }); return o; };
+export const spawn = (key, make) => { if (!baked.has(key)) baked.set(key, bake(make())); const o = new T.Group(); baked.get(key).forEach((q, i) => { if (!q) return; const m = new T.Mesh(q, i ? shine : lit); m.castShadow = !i; m.receiveShadow = !i; o.add(m); }); return o; };
 export const vehicle = type => spawn(type, VEH[type]);
 export const thing = type => spawn(type, THINGS[type]);
 
@@ -141,7 +141,7 @@ export function block(kind) {
 
 /* ---------- tarjeta del inicio y medallas ---------- */
 register({
-  'coche:jugador': VEH.jugador, 'coche:sedan': VEH.sedan, gasolina: THINGS.gasolina, barricada: THINGS.barricada,
+  'coche:jugador': VEH.jugador, 'coche:sedan': VEH.sedan, 'coche:policia': VEH.policia, gasolina: THINGS.gasolina, barricada: THINGS.barricada,
   aceite: () => at(THINGS.aceite(), [], [0.75, 0.3, 0]), bache: () => at(THINGS.bache(), [], [0.75, 0.3, 0]),
   'card-drive': () => group(at(group(mesh(chip(4.6, 0.3, 7.2, 0.1), '#5b5464', [0, -0.15, 0]), [-2, 0, 2].map(z => mesh(box(0.22, 0.05, 1.1), '#ffc53d', [0, 0.02, z])), at(VEH.jugador(), [1.15, 0, 1.2]), at(VEH.policia(), [-1.15, 0, -1.4]), at(THINGS.gasolina(), [1.2, 0, -2.4], [0, 0.4, 0], 0.9)), [], [0.75, -0.5, 0.1])),
 });

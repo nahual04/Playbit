@@ -66,3 +66,11 @@ test('sirve la app con cabeceras de seguridad y limita el tamaño', async () => 
   assert.match((await fetch(base + '/manifest.webmanifest')).headers.get('content-type'), /manifest\+json/);
   assert.equal((await call('POST', '/api/players', { body: { name: 'x'.repeat(70000) } })).status, 413);
 });
+
+test('retos de Escuadrón: la marca es el tiempo y admite más que los puntos de una ronda', async () => {
+  const a = await player('Eva'), c = (await call('POST', '/api/challenges', { token: a.token, body: { game: 'air', cfg: { level: 1 } } })).data;
+  const send = score => call('POST', `/api/challenges/${c.code}/result`, { token: a.token, body: { score, correct: 0, total: 1, ms: 1000 } });
+  assert.equal((await send(40000)).status, 400); assert.equal((await send(2345)).data.results[0].score, 2345);
+  const sync = points => call('POST', '/api/sync', { token: a.token, body: { name: 'Eva', avatar: 'gato', rounds: [{ id: 'a' + points, game: 'air', points, at: Date.now() }] } });
+  assert.equal((await sync(1001)).status, 400); assert.equal((await sync(234)).data.points, 234);
+});

@@ -24,7 +24,7 @@ const loadFlag = async code => {
 };
 
 /* Reloj de cuenta atrás: se detiene mientras haya una pausa y avisa en los últimos 5 segundos. */
-function countdown({ paused, onTick, onEnd }) {
+export function countdown({ paused, onTick, onEnd }) {
   let total = 1, left = 0, on = false, last = performance.now(), warned = 0;
   const step = () => {
     const t = performance.now(), d = t - last; last = t; if (!on || paused()) return 0;
@@ -36,8 +36,8 @@ function countdown({ paused, onTick, onEnd }) {
   return api;
 }
 export const heartsHtml = n => `<span class="hearts" role="img" aria-label="${n} oportunidades">${Array.from({ length: LIVES }, (_, i) => `<i class="${i < n ? '' : 'off'}">${icon(i < n ? 'heart' : 'heart-break')}</i>`).join('')}</span>`;
-const timeHtml = '<div class="clockbar"><div class="tb"><i></i></div><b class="secs" role="timer" aria-label="Tiempo restante"></b></div>';
-const paintTime = (el, left, total, fmt) => { $('.tb i', el).style.transform = `scaleX(${left / total})`; const b = $('.secs', el), t = fmt(left); if (b.textContent !== t) b.textContent = t; $('.clockbar', el).classList.toggle('hot', left <= 5000); };
+export const timeHtml = '<div class="clockbar"><div class="tb"><i></i></div><b class="secs" role="timer" aria-label="Tiempo restante"></b></div>';
+export const paintTime = (el, left, total, fmt) => { $('.tb i', el).style.transform = `scaleX(${left / total})`; const b = $('.secs', el), t = fmt(left); if (b.textContent !== t) b.textContent = t; $('.clockbar', el).classList.toggle('hot', left <= 5000); };
 
 export function playRound({ el, game, cfg, seed, versus, onScore, onEnd, onQuit }) {
   const qs = makeRound(game, cfg, seed, versus ? [] : seenIn(game)), log = [], lv = cfgLevel(cfg);
@@ -79,14 +79,14 @@ export function playRound({ el, game, cfg, seed, versus, onScore, onEnd, onQuit 
     }
     const q = qs[n]; api.drop?.(); if (questionId(q)) markSeen(game, [questionId(q)]);
     $$('.segs i', el).forEach((s, i) => { if (i === n) s.className = 'now'; });
-    const show = { flag: { swipe, choice: flagChoice, voice }[q.mode], trivia: choice, math: q.mode === 'write' ? write : choice, count, shadow, series, words }[q.kind];
+    const show = { flag: { swipe, choice: flagChoice, voice }[q.mode], trivia: choice, math: q.mode === 'write' ? write : choice, count, shadow, series }[q.kind];
     held = false; api.late = null; open = true;
     stop = show(q) || (() => {});
     if (!calm()) stage.animate([{ opacity: 0, transform: 'translateX(60px) rotate(1.5deg)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,1.2,.3,1)' });
     clk.start(secondsFor(q, lv));
     if (q.told) { const t = q.say || q.q; if (t !== lastSaid) speak(lastSaid = t); } // quien aún no lee, lo escucha
   }
-  const level = q => `<p class="lv"><span>${esc(q.kind === 'trivia' ? TRIVIA_CATS[q.cat] : { swipe: 'Verdadero o falso', choice: 'Elige la respuesta', voice: 'Con la voz', write: 'Escribe el resultado', shadow: 'Mira la sombra', inverse: 'Busca su sombra', read: 'Lee', gap: 'Completa', spell: 'Ordena' }[q.type === 'otros' || q.type === 'todos' ? q.type : q.mode] || { otros: 'Fíjate bien', todos: 'Cuéntalos todos' }[q.type])}</span><span>+${pointsFor(lv, q.mode)}</span></p>`;
+  const level = q => `<p class="lv"><span>${esc(q.kind === 'trivia' ? TRIVIA_CATS[q.cat] : { swipe: 'Verdadero o falso', choice: 'Elige la respuesta', voice: 'Con la voz', write: 'Escribe el resultado', shadow: 'Mira la sombra', inverse: 'Busca su sombra' }[q.type === 'otros' || q.type === 'todos' ? q.type : q.mode] || { otros: 'Fíjate bien', todos: 'Cuéntalos todos' }[q.type])}</span><span>+${pointsFor(lv, q.mode)}</span></p>`;
 
   /* bandera 3D ondeando; si no hay WebGL o falla la carga, imagen normal */
   function flag(host, q) {
@@ -177,21 +177,6 @@ export function playRound({ el, game, cfg, seed, versus, onScore, onEnd, onQuit 
     stage.innerHTML = `${head(q)}<div class="ask"><ol class="row${num ? ' num' : ''} n${q.seq.length}">${q.seq.map((v, i) => (i === q.at ? '<li class="gap" aria-label="Falta esta">?</li>' : `<li${num ? '' : ` aria-label="${esc(nameOf(v))}"`}>${cell(v)}</li>`)).join('')}</ol></div>${num ? bigHtml(q) : picHtml(q)}`;
     reveal = () => { const g = $('.gap', stage); g.classList.add('full'); g.innerHTML = cell(q.answer); paint(g); };
     ear(q); return options(q);
-  }
-  function words(q) {
-    const L = [...q.word], spell = q.mode === 'spell', slot = (c, i) => `<li class="${spell || i === q.at ? 'gap' : ''}">${spell || i === q.at ? '' : c}</li>`;
-    stage.innerHTML = `${head(q)}<div class="ask"><canvas class="deco" role="img" aria-label="Dibujo de ${esc(nameOf(q.key))}"></canvas>${q.mode === 'read' ? '' : `<ol class="word${L.length > 7 ? ' long' : ''}">${L.map(slot).join('')}</ol>`}</div>${spell ? `<div class="lets">${q.tiles.map((c, i) => `<button data-i="${i}">${c}</button>`).join('')}<button class="del" aria-label="Borrar la última letra">${icon('backspace')}</button></div>` : q.mode === 'gap' ? bigHtml(q) : `<div class="opts">${q.options.map((o, i) => `<button class="opt" data-v="${o}"><kbd>${i + 1}</kbd><span>${o}</span></button>`).join('')}</div>`}`;
-    live($('.deco', stage), { key: q.key, sway: 0.45, bob: 0.07, zoom: 0.98 }); ear(q);
-    const cells = $$('.word li', stage);
-    reveal = () => { cells.forEach((c, i) => { if (c.classList.contains('gap')) { c.textContent = L[i]; c.classList.add('full'); } }); speak(q.word.toLowerCase()); };
-    if (!spell) return options(q);
-    const used = [], tiles = $$('.lets [data-i]', stage), draw = () => { cells.forEach((c, i) => (c.textContent = used[i] === undefined ? '' : q.tiles[used[i]])); tiles.forEach((t, i) => (t.disabled = used.includes(i))); };
-    const put = i => { if (!open || used.includes(i)) return; used.push(i); sound('key'); draw(); if (used.length === L.length) answer(used.map(k => q.tiles[k]).join('') === q.answer); };
-    const del = () => { if (open && used.length) { used.pop(); sound('key'); draw(); } };
-    $('.lets', stage).onclick = e => { const b = e.target.closest('button'); if (b) b.dataset.i ? put(+b.dataset.i) : del(); };
-    const plain = c => c.toUpperCase().normalize('NFD').replace(/(?!\u0303)[\u0300-\u036f]/g, '').normalize('NFC'); // la Ñ no es una N
-    const key = e => { if (e.key === 'Backspace') { e.preventDefault(); return del(); } if (e.key.length !== 1) return; const i = q.tiles.findIndex((c, k) => !used.includes(k) && plain(c) === plain(e.key)); if (i >= 0) put(i); };
-    document.addEventListener('keydown', key); return () => document.removeEventListener('keydown', key);
   }
 
   /* ----- voz ----- */

@@ -23,9 +23,11 @@ export const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS results_player ON results(player)',
 ];
 
-const GAMES = ['flags', 'trivia', 'math', 'sudoku', 'memory', 'count', 'shadow', 'series', 'words', 'drive'];
+const GAMES = ['flags', 'trivia', 'math', 'sudoku', 'memory', 'count', 'shadow', 'series', 'words', 'drive', 'air'];
 const MAX_ROUND = 900; // techo de una ronda perfecta del nivel 10
-const MAX_DRIVE = 1000; // Volantazo no tiene fin: tope de una carrera (MAX en road.js)
+const MAX_ENDLESS = 1000; // Volantazo y Escuadrón no tienen fin: tope de una partida (MAX en road.js, MAX_AIR en squad.js)
+const MAX_MARK = 36000; // en los retos de Escuadrón la marca es el tiempo, en décimas de segundo
+const roundCap = g => (g === 'drive' || g === 'air' ? MAX_ENDLESS : MAX_ROUND), markCap = g => (g === 'air' ? MAX_MARK : roundCap(g));
 const MAX_BODY = 65536;
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
@@ -66,7 +68,7 @@ const routes = {
     const name = cleanName(body.name), avatar = cleanId(body.avatar), now = Date.now();
     const rounds = (Array.isArray(body.rounds) ? body.rounds.slice(0, 200) : []).map(r => {
       const at = Math.min(now, int(r?.at, 0, 8.64e15));
-      return { id: cleanId(r.id), game: String(r.game).slice(0, 10), points: int(r.points, 0, r.game === 'drive' ? MAX_DRIVE : MAX_ROUND), week: weekKey(new Date(at)), at };
+      return { id: cleanId(r.id), game: String(r.game).slice(0, 10), points: int(r.points, 0, roundCap(r.game)), week: weekKey(new Date(at)), at };
     });
     if (name !== me.name || avatar !== me.avatar) await db.run('UPDATE players SET name = ?, avatar = ? WHERE id = ?', name, avatar, me.id);
     if (!rounds.length) return { points: me.points };
@@ -96,7 +98,7 @@ const routes = {
   'GET /api/challenges/:code': ({ db, code, me }) => challenge(db, code, me?.id),
   'POST /api/challenges/:code/result': async ({ db, code, body, me }) => {
     const c = await challenge(db, code, me.id);
-    await db.run('INSERT INTO results VALUES(?,?,?,?,?,?,?) ON CONFLICT DO NOTHING', c.code, me.id, int(body.score, 0, c.game === 'drive' ? MAX_DRIVE : MAX_ROUND), int(body.correct, 0, 10), int(body.total, 1, 10), int(Math.round(body.ms), 0, 864e5), Date.now());
+    await db.run('INSERT INTO results VALUES(?,?,?,?,?,?,?) ON CONFLICT DO NOTHING', c.code, me.id, int(body.score, 0, markCap(c.game)), int(body.correct, 0, 10), int(body.total, 1, 10), int(Math.round(body.ms), 0, 864e5), Date.now());
     return challenge(db, code, me.id);
   },
 };

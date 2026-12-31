@@ -31,6 +31,19 @@ const SHAPES = {
 const COLORS = { rojo: RED, azul: '#2f6bff', amarillo: GOLD, verde: '#2fbf5f', morado: VIO };
 register(Object.fromEntries(Object.entries(SHAPES).flatMap(([s, f]) => Object.entries(COLORS).map(([c, v]) => [`pieza-${s}-${c}`, () => group(f(v))]))));
 
+/** Horca de madera con un muñeco de trapo que aparece por piezas: cabeza, cuerpo, brazos y piernas. */
+export function gallows() {
+  const wood = (w, h, x, y, a = 0) => mesh(chip(w, h, 0.34, 0.05), WOOD, [x, y, 0], [0, 0, a]), X = 0.62, limb = (x, y, a, c, end, r) => at(group(mesh(cyl(0.11, 0.11, 0.8, 7), c, [0, -0.4, 0]), mesh(ball(r, 1), end, [0, -0.84, 0.04])), [x, y, 0], [0, 0, a]);
+  const face = [-1, 1].map(s => mesh(ball(0.075, 1), INK, [s * 0.17, 0.05, 0.42])), happy = mesh(tor(0.14, 0.03, Math.PI, 8), INK, [0, -0.1, 0.42], [0, 0, Math.PI]), sad = mesh(tor(0.1, 0.026, Math.PI, 8), INK, [0, -0.27, 0.38]), ouch = mesh(tor(0.08, 0.03), INK, [0, -0.17, 0.42]);
+  const head = at(group(mesh(ball(0.46, 2), '#ffe0b8'), face, happy, sad, ouch, [-1, 1].map(s => mesh(ball(0.09, 1), '#ff9b8a', [s * 0.29, -0.08, 0.34])), [-0.24, 0, 0.24].map((x, i) => mesh(cone(0.1, 0.3, 5), ORG, [x, 0.44 - Math.abs(x) * 0.3, 0.02], [0, 0, -x * 1.6 + (i - 1) * 0.1]))), [0, -0.5, 0]);
+  const trunk = group(mesh(cyl(0.26, 0.4, 0.95, 9), BLUE, [0, -1.42, 0]), [-1.22, -1.5].map(y => mesh(ball(0.06, 1), GOLD, [0, y, 0.34])));
+  const parts = [head, trunk, limb(-0.26, -1.08, -0.75, BLUE, '#ffe0b8', 0.14), limb(0.26, -1.08, 0.75, BLUE, '#ffe0b8', 0.14), limb(-0.18, -1.82, -0.16, '#2b3354', RED, 0.18), limb(0.18, -1.82, 0.16, '#2b3354', RED, 0.18)];
+  const hang = at(group(mesh(cyl(0.035, 0.035, 0.5, 5), '#f3e3c8', [0, 0.02, 0]), parts), [X, 1.35, 0]);
+  const group3 = group(mesh(chip(2.6, 0.26, 1.1, 0.06), WOOD, [-0.1, -1.7, 0]), wood(0.3, 3.5, -0.9, 0.05), wood(2.1, 0.28, -0.05, 1.7), wood(0.22, 0.95, -0.56, 1.32, -0.8), mesh(ball(0.45, 1), GRN, [-1.2, -1.45, 0.35], [], [1, 0.6, 0.8]), hang);
+  const mood = n => { happy.visible = n < 3; sad.visible = n >= 3 && n < 6; ouch.visible = n >= 6; }; mood(0);
+  return { group: group3, parts, mood, swing(t, joy = 0) { hang.rotation.z = Math.sin(t * 1.7) * 0.07 + Math.sin(t * 16) * joy * 0.12; } };
+}
+
 /* tarjetas de los juegos */
 const shadowOf = g => { g.traverse(m => { if (m.isMesh) m.material = new T.MeshBasicMaterial({ color: '#0d0f33' }); }); return g; };
 const block = (l, c) => group(mesh(chip(1.1, 1.1, 1.1, 0.1), c), decal(l, 1, [0, 0, 0.57], [0, 0, 0], { size: 0.8, font: 900 }));
@@ -41,7 +54,7 @@ register({
     [[0.75, 3, RED], [0.25, 5, GOLD], [-0.25, 2, GRN], [-0.75, 4, BLUE]].map(([y, n, c]) => [mesh(cyl(0.035, 0.035, 2.2, 5), '#cfd7e8', [0, y, 0], [0, 0, R]), Array.from({ length: n }, (_, i) => mesh(ball(0.2, 1), c, [-0.84 + i * 0.4, y, 0]))])),
   'card-shadow': () => group(at(shadowOf(build('avatar:gato')), [0.6, 0.25, -0.9], [0, -0.1, 0], 1.15), at(build('avatar:gato'), [-0.4, -0.15, 0.4], [0, 0.2, 0], 0.95)),
   'card-series': () => group([['bola-rojo', -0.75, 0.95], ['cubo-azul', 0.55, 0.75], ['bola-rojo', -0.65, -0.35], ['cubo-azul', 0.65, -0.55]].map(([k, x, y]) => at(build('pieza-' + k), [x, y, 0], [], 0.5)), at(build('pieza-estrella-amarillo'), [-0.05, -1.35, 0.4], [], 0.45)),
-  'card-words': () => group(at(block('A', RED), [-0.62, -0.6, 0], [0.1, 0.35, 0]), at(block('B', BLUE), [0.62, -0.62, 0.1], [0.1, -0.3, 0]), at(block('C', GRN), [0.02, 0.56, 0], [0.1, 0.12, 0.08])),
+'card-words': () => { const g = gallows(); at(g.group, [0, 0, 0], [0.05, -0.15, 0]); return group(g.group); },
 });
 registerMedals({
   memoria: () => medal('#6b3fd4', '#e3d8ff', build('card-memory'), 0.72, [0, 0, 0]), contar: () => medal('#c9501a', '#ffe3c9', build('manzana'), 0.62), sombra: () => medal('#2b2f77', '#cdd2ff', build('avatar:gato'), 0.68, [0, 0.2, 0]),

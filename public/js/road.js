@@ -3,9 +3,8 @@ import { rng } from './core.js';
 
 export const LANES = [-4.65, -1.55, 1.55, 4.65]; // 0 y 1 vienen de frente; 2 y 3 van en tu sentido
 export const GAS = 5, LOSS = { fence: 10, hole: 8, oil: 5 }, MAX = 1000, VIEW = 150;
-export const TOPV = 62;
-/** Velocidad (m/s) según lo recorrido: sale a 25 y gana 0.42 cada segundo. */
-export const speedAt = s => Math.min(TOPV, Math.sqrt(625 + 0.84 * Math.max(0, s)));
+/** Velocidad (m/s) según lo recorrido: sale a 25 y gana 0.42 cada segundo, sin tope. */
+export const speedAt = s => Math.sqrt(625 + 0.84 * Math.max(0, s));
 /* Cada objeto se cruza contigo al recorrer `d` metros. Antes está a (d - s) * k metros por delante:
    k es menor que 1 si avanza en tu sentido y mayor si viene de frente. */
 export const rateOf = (kind, lane) => (kind !== 'car' ? 1 : lane < 2 ? 1.35 : 0.7);
@@ -28,11 +27,45 @@ export function makeRoad(seed) {
       else if (!recent.some(o => o.kind === 'fence' && clash(o, car))) out.push(car);
     }
     if (spill !== null) out.push({ id: id++, d, lane: spill, kind: r() < 0.5 ? 'oil' : 'hole', k: 1 });
-    if (r() < 0.62) out.push({ id: id++, d, lane: r.pick(open), kind: 'gas', k: 1 }); // de uno en uno
+    if (r() < 0.3) out.push({ id: id++, d, lane: r.pick(open), kind: 'gas', k: 1 }); // de uno en uno
     const res = { d, open, items: out }; free = open; recent.push(...out); while (recent[0]?.d < d - 260) recent.shift();
     d += (18 + speedAt(d) * 0.7) * (0.92 + r() * 0.38);
     return res;
   };
   return { row, /** Objetos que ya hay que tener preparados al ir por el metro s. */ until(s) { const a = []; while (d < s + VIEW / 0.7 + 10) a.push(...row().items); return a; } };
 }
-export const driveStars = p => (p >= 300 ? 3 : p >= 150 ? 2 : p >= 50 ? 1 : 0);
+export const driveStars = p => (p >= 160 ? 3 : p >= 90 ? 2 : p >= 40 ? 1 : 0);
+
+/* ---------- policía ---------- */
+const BACK = 8.6, NEAR = 4.7;
+/** Patrulla que persigue al jugador: lo sigue, avisa, embiste por detrás y, si falla tres veces, se retira. También puede estrellarse.
+    step() devuelve 'in', 'aim', 'hit', 'miss', 'wreck', 'out' o null. z es la distancia por detrás del jugador. */
+export function makeCop(seed) {
+  const r = rng(`poli:${seed}`), c = { on: false, mode: 'away', x: 0, z: 40, lane: 2 }; let next = 420, t = 0, hold = 0, tries = 0;
+  const to = m => { c.mode = m; t = 0; }, solid = o => !o.gone && (o.kind === 'car' || o.kind === 'fence'), at = (o, s) => -(o.d - s) * o.k;
+  const nearest = x => LANES.reduce((b, l, i) => (Math.abs(l - x) < Math.abs(LANES[b] - x) ? i : b), 0);
+  const quit = s => { c.on = false; to('away'); next = s + r.int(500, 850); };
+  const pull = (k, v, rate, dt) => { c[k] += (v - c[k]) * (1 - Math.exp(-dt * rate)); };
+  c.step = (dt, { s, v, x, things, safe }) => {
+    t += dt; const clear = (l, a, b) => !things.some(o => solid(o) && o.lane === l && at(o, s) > a && at(o, s) < b);
+    if (c.mode === 'away') { if (s < next) return null; c.on = true; c.z = 30; tries = 0; hold = 1 + r(); c.x = LANES[c.lane = nearest(x)]; to('chase'); return 'in'; }
+    const hitBy = c.z < 24 && things.find(o => solid(o) && Math.abs(LANES[o.lane] - c.x) < 1.7 && Math.abs(at(o, s) - c.z) < (o.kind === 'car' ? lenOf(o.type) / 2 : 0.3) + 2.2);
+    if (hitBy) { c.by = hitBy; quit(s); return 'wreck'; }
+    if (c.mode === 'chase') { // sigue al jugador, sin meterse en un carril ocupado
+      const want = nearest(x), free = [0, 1, 2, 3].filter(l => clear(l, -v * 0.4, c.z + 3)); c.lane = free.includes(want) || !free.length ? want : free.reduce((a, b) => (Math.abs(LANES[b] - c.x) < Math.abs(LANES[a] - c.x) ? b : a));
+      pull('x', LANES[c.lane], 5, dt); pull('z', BACK, 1.9, dt);
+      const exit = [want - 1, want + 1].some(l => l >= 0 && l < 4 && clear(l, -v * 1.1, 6)); // solo embiste si hay por dónde escapar
+      if (t > hold && c.z < BACK + 0.8 && !safe && exit) { c.lane = want; to('aim'); return 'aim'; }
+    } else if (c.mode === 'aim') { pull('x', LANES[c.lane], 9, dt); pull('z', BACK + 1.4, 6, dt); if (t > Math.max(0.5, 0.8 - s / 20000)) to('ram'); }
+    else if (c.mode === 'ram') {
+      pull('x', LANES[c.lane], 9, dt); c.z -= 17 * dt; const same = Math.abs(c.x - x) < 1.75;
+      if (same && c.z < NEAR) { if (!safe) { c.z = NEAR; quit(s); return 'hit'; } c.z = NEAR; }
+      if (c.z < 3.1 || (same && safe && c.z <= NEAR)) { tries++; to('back'); return 'miss'; }
+    } else if (c.mode === 'back') {
+      if (c.z < NEAR - 0.4 && Math.abs(c.x - x) < 1.6 && !safe) { quit(s); return 'hit'; }
+      pull('z', BACK, 4, dt); if (t > 0.6) { hold = 0.6 + r() * 0.9; to(tries > 2 ? 'leave' : 'chase'); }
+    } else { c.z += 15 * dt; if (c.z > 32) { quit(s); return 'out'; } }
+    return null;
+  };
+  return c;
+}

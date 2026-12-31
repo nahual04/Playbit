@@ -91,30 +91,6 @@ export function seriesQuestions(r, level, rec = fresh) {
   });
 }
 
-/* ---------- palabras ---------- */
-const VOW = 'AEIOU', SOUND = { B: 'VDP', V: 'BFD', S: 'ZCN', Z: 'SCN', C: 'SKQ', G: 'JCQ', J: 'GHF', L: 'RYN', R: 'LRN', LL: 'Y', M: 'NBP', N: 'MÑL', Ñ: 'NMY', H: 'JFG', D: 'TBP', T: 'DPF', P: 'BTM', F: 'JPV', K: 'CQG', Q: 'CKG', Y: 'LJI', X: 'SCJ' };
-export function wordQuestions(r, level, rec = fresh) {
-  const kinds = level < 3 ? ['read', 'gap'] : level < 7 ? ['read', 'gap', 'spell'] : ['gap', 'spell'];
-  const lo = level < 6 ? 1 : 2, hi = level < 3 ? 1 : level < 6 ? 2 : 3, pool = byAge(r.shuffle(ITEMS.filter(i => i.tier >= (level > 8 ? 3 : lo) && i.tier <= hi)), rec);
-  const modes = r.shuffle(Array.from({ length: LEN }, (_, i) => kinds[i % kinds.length])), maxLen = level < 5 ? 5 : level < 8 ? 7 : 11;
-  return modes.map(mode => {
-    let j = mode === 'spell' ? pool.findIndex(i => i.word.length <= maxLen) : 0; if (j < 0) { j = 0; mode = 'gap'; }
-    const it = pool.splice(j, 1)[0], W = it.word.toUpperCase(), base = { kind: 'words', mode, diff: it.tier, key: it.key, word: W, told: 'Es', told2: W };
-    if (mode === 'read') {
-      const len = o => Math.abs(o.word.length - it.word.length) * 2 + (o.group === it.group) * (level < 3 ? 3 : -3);
-      const o = r.shuffle(ITEMS.filter(x => x !== it)).sort((a, b) => len(a) - len(b)).slice(0, level < 3 ? 2 : 3);
-      return { ...base, q: '¿Qué palabra es?', answer: W, options: r.shuffle([it, ...o]).map(x => x.word.toUpperCase()) };
-    }
-    if (mode === 'spell') {
-      let tiles; do tiles = r.shuffle([...W]); while (tiles.join('') === W);
-      return { ...base, q: 'Ordena las letras', say: `Ordena las letras: ${it.word}`, tiles, answer: W };
-    }
-    const ok = [...W].map((c, i) => [c, i]).filter(([c]) => (level < 4 ? VOW : VOW + Object.keys(SOUND).join('')).includes(c)), [c, at] = r.pick(ok);
-    const wrong = VOW.includes(c) ? r.shuffle([...VOW].filter(v => v !== c)) : [...new Set([...SOUND[c], ...r.shuffle([...'BCDFGLMNPRST'])])].filter(v => v !== c);
-    return { ...base, q: '¿Qué letra falta?', say: `¿Qué letra falta en ${it.word}?`, at, answer: c, options: r.shuffle([c, ...wrong.slice(0, level < 4 ? 2 : 3)]) };
-  });
-}
-
 /* ---------- memoria ---------- */
 // [parejas, puntos, segundos, dibujo con palabra]
 const MEM = [[3, 60, 60], [4, 80, 75], [4, 100, 55], [6, 130, 110], [6, 170, 120, 1], [6, 190, 80], [8, 240, 130], [8, 290, 150, 1], [10, 350, 180], [10, 420, 190, 1]];
@@ -130,6 +106,5 @@ export const memoryStars = (cfg, misses) => (misses <= cfg.pairs ? 3 : misses <=
 export function kidSeconds(q, level) {
   const k = level - 1;
   if (q.kind === 'count') return Math.round(18 + q.spots.filter(Boolean).length * 0.9 - k * 0.6);
-  if (q.kind === 'words') return Math.round((q.mode === 'spell' ? 28 + q.answer.length * 2 : 26) - k * 0.8);
   return Math.round((q.kind === 'series' ? 32 : 26) - k);
 }
