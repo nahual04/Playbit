@@ -1,7 +1,7 @@
 // Funciona sin conexión: la app se pide a la red primero (para recibir mejoras) y cae a la copia guardada.
-const V = 'playbit-v16';
+const V = 'playbit-v17';
 const SHELL = ['./', 'css/app.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'fonts/figtree.woff2', 'fonts/modak.woff2', 'vendor/three-2.js',
-  ...['air', 'aircraft', 'app', 'avatares', 'backend', 'cars', 'core', 'countries', 'drive', 'frases', 'fx', 'hang', 'icons', 'kids', 'models', 'party', 'pics', 'play', 'road', 'sparks', 'splash', 'squad', 'stage', 'store', 'toys', 'trivia', 'trivia-mas', 'ui'].map(f => `js/${f}.js`)];
+  ...['air', 'aircraft', 'app', 'avatares', 'backend', 'board', 'boardscene', 'cars', 'core', 'countries', 'drive', 'express', 'frases', 'fx', 'hang', 'icons', 'inventos', 'kids', 'models', 'party', 'pics', 'play', 'road', 'sparks', 'splash', 'squad', 'stage', 'store', 'toys', 'trivia', 'trivia-mas', 'ui'].map(f => `js/${f}.js`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k !== V) await caches.delete(k);

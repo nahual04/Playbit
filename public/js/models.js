@@ -257,10 +257,21 @@ export function waving(image) {
   return { group: grp, wave, dispose() { t.dispose(); g.dispose(); cloth.material.dispose(); } };
 }
 
-/** Construye un modelo por clave: "avatar:gato", "trofeo:copa", "logro:voz", "nivel:7", "op:×:#fff" o un objeto suelto. */
+/** Pinta un avatar de otro color, para distinguir dos iguales: gira el tono de lo que tiene color y tiñe las piezas grandes claras o grises. */
+const TINTS = [0, 0.52, 0.27, 0.77, 0.12, 0.64];
+function tinted(g, n) {
+  if (n) g.traverse(m => {
+    if (!m.isMesh || !m.material.color) return; const h = {}, c = m.material.color.clone(); c.getHSL(h); m.geometry.computeBoundingSphere();
+    if (h.s > 0.2 && h.l > 0.08) c.setHSL((h.h + TINTS[n % 6]) % 1, h.s, h.l); else if (m.geometry.boundingSphere.radius * Math.max(m.scale.x, m.scale.y) > 0.4) c.lerp(new T.Color().setHSL((0.55 + TINTS[n % 6]) % 1, 0.85, 0.5), 0.5); else return;
+    m.material = m.material.clone(); m.material.color = c;
+  });
+  return g;
+}
+
+/** Construye un modelo por clave: "avatar:gato" ("avatar:gato:2" es una copia de otro color), "trofeo:copa", "logro:voz", "nivel:7", "op:×:#fff" o un objeto suelto. */
 export function build(key) {
   const [k, id, c] = key.split(':');
-  if (k === 'avatar') return (A[id] || A.zorro)();
+  if (k === 'avatar') return tinted((A[id] || A.zorro)(), +c || 0);
   if (k === 'trofeo') return pedestal(TROPHY[id]());
   if (k === 'logro') return M[id]();
   if (k === 'nivel') return levelBadge(id);

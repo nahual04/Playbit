@@ -72,7 +72,7 @@ export function lev(a, b) {
 /* ---------- banderas ---------- */
 // Banderas iguales o casi: nunca se usan una como respuesta falsa de la otra.
 const TWINS = [['TD', 'RO'], ['ID', 'MC'], ['NL', 'LU'], ['AD', 'RO'], ['AD', 'MD'], ['AD', 'TD'], ['MD', 'RO'], ['MD', 'TD']];
-const twins = (a, b) => TWINS.some(t => t.includes(a) && t.includes(b));
+export const twins = (a, b) => TWINS.some(t => t.includes(a) && t.includes(b));
 export const byCode = Object.fromEntries(COUNTRIES.map(c => [c.code, c]));
 export const REGIONS = ['Europa', 'América', 'Asia', 'África', 'Oceanía'];
 const spoken = COUNTRIES.flatMap(c => [c.name, ...c.alias].map(n => ({ c, n: norm(n) })));

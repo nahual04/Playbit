@@ -19,7 +19,7 @@ const IPHONE_APP = navigator.standalone === true;
 const load = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
 // En claude.ai las banderas van juntas en flags.json (scripts/build-demo.js); en el servidor propio, cada una en su archivo
 let pack;
-const loadFlag = async code => {
+export const loadFlag = async code => {
   const k = code.toLowerCase();
   if (!window.claude?.use) return load(`flags/${k}.svg`);
   pack ||= fetch('flags.json').then(r => r.json()).catch(e => { pack = null; throw e; });

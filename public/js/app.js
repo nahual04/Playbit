@@ -8,6 +8,7 @@ import { playRound, playSudoku, playMemory, LIGHT } from './play.js';
 import { playDrive } from './drive.js';
 import { playAir } from './air.js';
 import { playHang } from './hang.js';
+import { lobby, playBoard } from './express.js';
 import { HANG_LEN } from './frases.js';
 import { GAS, LOSS } from './road.js';
 import './avatares.js';
@@ -33,8 +34,9 @@ const GAMES = {
   words: { name: 'Ahorcado', card: 'card-words', cap: 'Palabras y frases' },
   drive: { name: 'Volantazo', card: 'card-drive', cap: 'Esquiva y acelera' },
   air: { name: 'Escuadrón', card: 'card-air', cap: 'Combate en el aire' },
+  board: { name: 'Expreso', card: 'card-board', cap: 'Tablero, dado y 8 temas' },
 };
-const ORDER = ['math', 'flags', 'drive', 'air', 'words', 'trivia', 'sudoku', 'memory', 'count', 'shadow', 'series', 'versus'];
+const ORDER = ['math', 'flags', 'board', 'drive', 'air', 'words', 'trivia', 'sudoku', 'memory', 'count', 'shadow', 'series', 'versus'];
 const WHOLE = { sudoku: 'sudoku', memory: 'memory', drive: 'gas', air: 'kills' }; // juegos de una sola partida entera, sin preguntas: contador de completados
 const shade = g => (LIGHT.has(g) ? ' k-light' : '');
 const endless = g => g === 'drive' || g === 'air'; // sin niveles: dura lo que aguantes
@@ -127,6 +129,7 @@ function garage(g) {
 }
 function levels(g) {
   if (endless(g)) return garage(g);
+  if (g === 'board') return lobby(view, { back: () => go('inicio'), play: party });
   const at = state.levels[g], sv = g === 'sudoku' ? state.sudokuSave : null;
   const tile = (_, i) => {
     const n = i + 1, open = n <= at, st = state.stars[g][n] || 0, l = g === 'sudoku' && sudokuLevel(n);
@@ -163,6 +166,17 @@ function play(g, cfg, { seed = newSeed(), code, resume } = {}) {
   else if (g === 'words') cleanup = playHang({ ...common, cfg, onEnd: end });
   else if (endless(g)) { try { cleanup = (g === 'air' ? playAir : playDrive)({ ...common, onEnd: end }); } catch (e) { console.error(e); if (code) { delete state.vs[code]; save(); } broken(exit); } }
   else cleanup = playRound({ ...common, game: g, cfg, onEnd: end });
+}
+
+/** Expreso: varios jugadores en el mismo dispositivo. Solo suma puntos el dueño del perfil. */
+function party(game) {
+  cleanup?.(); cleanup = null; layer.replaceChildren(); playing = true;
+  if (location.hash !== '#jugar') { current = 'jugar'; location.hash = 'jugar'; }
+  current = 'jugar'; document.body.dataset.s = 'jugar'; nav.hidden = true; scrollTo(0, 0); document.title = 'Expreso | playbit';
+  let over = false; // los logros esperan a que se deje el tablero, para no tapar la celebración
+  const quit = () => { if (over) return go('niveles-board'); const s = sheet(`<div class="pad20 ask2"><h2>¿Salir de la partida?</h2><p>Queda guardada y podrás continuarla desde este turno.</p><button class="btn wide" data-do="stay">Seguir jugando</button><button class="btn ghost wide" data-do="leave">Salir</button></div>`, { stay: () => s.close(), leave: () => { s.close(); go('niveles-board'); } }, { label: 'Salir de la partida' }); };
+  const end = r => { over = true; const out = record({ game: 'board', level: 1, ...r }); if (out.after > out.before) levelUp(out); out.achievements.forEach(celebrate); sync(); return num(r.points); };
+  try { cleanup = playBoard({ el: view, game, onQuit: quit, onEnd: end, again: () => go('niveles-board'), home: () => go('inicio') }); } catch (e) { console.error(e); broken('niveles-board'); }
 }
 
 /** Si una partida no puede empezar (por ejemplo, con archivos de dos versiones mezclados), se descarga la app de nuevo. */
@@ -232,7 +246,7 @@ async function duels() {
 function newDuel(target) {
   let g = 'flags', lv = 1;
   if (net.kind === 'local') { const s = sheet(`<div class="pad20">${offHtml()}</div>`, { retry: () => { s.close(); retry(); } }); return; }
-  const html = () => `<header class="sh k-versus">${img('card-versus', 320)}<h2>${target ? `Retar a ${esc(target.name)}` : 'Nuevo reto'}</h2></header><div class="pad20"><fieldset><legend>Juego</legend><div class="four">${Object.entries(GAMES).map(([k, G]) => `<button data-do="game" data-v="${k}" aria-pressed="${k === g}" class="k-${k}">${img(G.card, 200)}<b>${G.name}</b></button>`).join('')}</div></fieldset>
+  const html = () => `<header class="sh k-versus">${img('card-versus', 320)}<h2>${target ? `Retar a ${esc(target.name)}` : 'Nuevo reto'}</h2></header><div class="pad20"><fieldset><legend>Juego</legend><div class="four">${Object.entries(GAMES).filter(([k]) => k !== 'board').map(([k, G]) => `<button data-do="game" data-v="${k}" aria-pressed="${k === g}" class="k-${k}">${img(G.card, 200)}<b>${G.name}</b></button>`).join('')}</div></fieldset>
     ${endless(g) ? `<p class="info">${g === 'air' ? 'Todos os enfrentáis a las mismas oleadas. Gana quien aguante más tiempo.' : 'Los dos recorréis la misma carretera. Gana quien consiga más puntos.'}</p></div>` : `<fieldset><legend>Nivel</legend><div class="path">${Array.from({ length: TOP }, (_, i) => { const n = i + 1, o = n <= state.levels[g]; return `<button data-do="lv" data-v="${n}" ${o ? '' : 'disabled'} aria-pressed="${n === lv}" aria-label="Nivel ${n}${o ? '' : ', bloqueado'}">${o ? n : icon('lock')}</button>`; }).join('')}</div><p class="info">Puedes retar con los niveles que ya has abierto.</p></fieldset></div>`}
     <footer><p class="err" role="alert"></p><button class="btn wide" data-do="go">${target ? 'Enviar reto' : 'Crear invitación'}</button></footer>`;
   lv = state.levels[g];
@@ -334,7 +348,7 @@ function stats() {
     <div class="stgrid"><section class="box"><header><span class="gre">${icon('target')}</span><div><h2>Aciertos</h2><p>${asked ? `${num(hit)} de ${num(asked)} preguntas` : 'Aún sin preguntas'}</p></div><strong>${pct} %</strong></header>${slide(pct / 100)}</section>
     <section class="box"><header><span class="yel">${icon('clock')}</span><div><h2>Puntos de la semana</h2><p>${diff === null ? `${num(week)} esta semana` : `${icon(diff < 0 ? 'trend-down' : 'trend-up')}${diff < 0 ? '−' : '+'}${Math.abs(diff)} % frente a la anterior`}</p></div></header>
       <div class="bars" role="group" aria-label="Puntos por día">${days.map((d, i) => `<button data-do="day" data-v="${i}" aria-pressed="${i === today}" aria-label="${long(d.d)}, ${num(d.pts)} puntos"><span class="col"><i style="--h:${d.pts / max};--i:${i}"><em>${num(d.pts)}</em></i></span><small>${d.d.toLocaleDateString('es', { weekday: 'short' }).replace('.', '')}</small></button>`).join('')}</div></section>
-    <section class="box"><header><span class="lil">${icon('game-controller')}</span><div><h2>Por juego</h2><p>${time} jugando</p></div></header><ul class="per">${gs.map(([k, g]) => { const w = WHOLE[k] && state.count[WHOLE[k]], p = WHOLE[k] ? null : g.answered ? g.correct / g.answered : 0; return `<li>${img(GAMES[k].card, 128)}<div><p><b>${GAMES[k].name}</b><span>${WHOLE[k] ? (g.rounds ? endless(k) ? `${num(w)} ${k === 'air' ? 'derribos' : 'botes'}` : `${w} ${w === 1 ? 'completado' : 'completados'}` : 'Sin jugar') : g.answered ? `${Math.round(p * 100)} % de aciertos` : 'Sin jugar'}</span></p>${slide(p ?? (endless(k) ? Math.min(1, state.best[k] / (k === 'air' ? 1500 : 160)) : g.rounds ? w / g.rounds : 0))}<small>${endless(k) ? `Récord ${markOf(k, state.best[k])}` : `Nivel ${state.levels[k]} de ${TOP}`}</small></div></li>`; }).join('')}</ul></section></div></section>`,
+    <section class="box"><header><span class="lil">${icon('game-controller')}</span><div><h2>Por juego</h2><p>${time} jugando</p></div></header><ul class="per">${gs.map(([k, g]) => { const w = WHOLE[k] && state.count[WHOLE[k]], p = WHOLE[k] ? null : g.answered ? g.correct / g.answered : 0; return `<li>${img(GAMES[k].card, 128)}<div><p><b>${GAMES[k].name}</b><span>${WHOLE[k] ? (g.rounds ? endless(k) ? `${num(w)} ${k === 'air' ? 'derribos' : 'botes'}` : `${w} ${w === 1 ? 'completado' : 'completados'}` : 'Sin jugar') : g.answered ? `${Math.round(p * 100)} % de aciertos` : 'Sin jugar'}</span></p>${slide(p ?? (endless(k) ? Math.min(1, state.best[k] / (k === 'air' ? 1500 : 160)) : g.rounds ? w / g.rounds : 0))}<small>${endless(k) ? `Récord ${markOf(k, state.best[k])}` : k === 'board' ? `${num(state.count.board)} ${state.count.board === 1 ? 'partida ganada' : 'partidas ganadas'}` : `Nivel ${state.levels[k]} de ${TOP}`}</small></div></li>`; }).join('')}</ul></section></div></section>`,
   { day: v => $$('.bars button', view).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)) });
 }
 
