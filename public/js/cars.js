@@ -54,6 +54,15 @@ const THINGS = {
   barricada: () => group(stripes(1.22), stripes(0.66), [-1, 1].map(s => [mesh(box(0.14, 1.5, 0.14), '#e9edf5', [s * 0.95, 0.75, -0.12], [0, 0, 0]), mesh(box(0.2, 0.12, 1.1), '#5a6273', [s * 0.95, 0.06, 0]), mesh(cyl(0.17, 0.17, 0.14, 10), INK, [s * 0.95, 1.52, 0]), mesh(ball(0.19, 1), glow('#ffb300'), [s * 0.95, 1.7, 0])])),
 };
 
+const puddle = (list, c, y) => list.map(([x, z, r], i) => mesh(cyl(r, r * 1.04, 0.05, 14), c, [x, y + i * 0.004, z], [0, i, 0]));
+Object.assign(THINGS, {
+  aceite: () => group(puddle([[0, 0, 1], [0.55, 0.55, 0.62], [-0.6, 0.45, 0.58], [-0.35, -0.7, 0.6], [0.6, -0.5, 0.5], [1.12, 1.15, 0.2], [-1.05, -0.95, 0.17]], glow('#120e1c'), 0.04),
+    puddle([[-0.15, -0.1, 0.62], [0.42, 0.42, 0.34]], glow('#4b2f8f'), 0.09), puddle([[-0.2, -0.16, 0.44], [0.46, 0.46, 0.2]], glow('#2b7fc4'), 0.12), puddle([[-0.26, -0.22, 0.26]], glow('#38c7a4'), 0.15), puddle([[-0.32, -0.28, 0.1], [0.5, -0.5, 0.09]], glow('#eafff8'), 0.18)),
+  bache: () => { const r = rng('bache'); return group(puddle([[0, 0, 1.12], [0.4, 0.5, 0.75], [-0.45, -0.45, 0.72]], '#4a4252', 0.03), puddle([[0, 0, 0.86], [0.32, 0.42, 0.55], [-0.36, -0.36, 0.52]], glow('#17121f'), 0.07),
+    Array.from({ length: 11 }, (_, i) => { const a = i * 0.571, k = 1.08 + r() * 0.16; return mesh(chip(0.34 + r() * 0.3, 0.2, 0.3 + r() * 0.22, 0.05), ['#b9b2bf', '#d0c8cf', '#9b94a3'][i % 3], [Math.cos(a) * k, 0.12, Math.sin(a) * k], [(r() - 0.5) * 0.6, r() * 3, (r() - 0.5) * 0.6]); }),
+    [[0.2, 0.1], [-0.4, -0.2]].map(([x, z]) => mesh(chip(0.3, 0.14, 0.26, 0.04), '#8b8494', [x, 0.13, z], [0.2, x * 5, 0.1]))); },
+});
+
 /* ---------- fusión: un modelo entero en una o dos mallas ---------- */
 const lit = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, metalness: 0 }), shine = new T.MeshBasicMaterial({ vertexColors: true });
 export function bake(g) {
@@ -133,6 +142,7 @@ export function block(kind) {
 /* ---------- tarjeta del inicio y medallas ---------- */
 register({
   'coche:jugador': VEH.jugador, 'coche:sedan': VEH.sedan, gasolina: THINGS.gasolina, barricada: THINGS.barricada,
+  aceite: () => at(THINGS.aceite(), [], [0.75, 0.3, 0]), bache: () => at(THINGS.bache(), [], [0.75, 0.3, 0]),
   'card-drive': () => group(at(group(mesh(chip(4.6, 0.3, 7.2, 0.1), '#5b5464', [0, -0.15, 0]), [-2, 0, 2].map(z => mesh(box(0.22, 0.05, 1.1), '#ffc53d', [0, 0.02, z])), at(VEH.jugador(), [1.15, 0, 1.2]), at(VEH.policia(), [-1.15, 0, -1.4]), at(THINGS.gasolina(), [1.2, 0, -2.4], [0, 0.4, 0], 0.9)), [], [0.75, -0.5, 0.1])),
 });
 registerMedals({

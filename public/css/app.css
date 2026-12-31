@@ -353,3 +353,10 @@ body[data-s=logros] { background: #2a1766; } .awards { color: #fff; background: 
 .pos { font-style: normal; font-weight: 900; display: inline-grid; place-items: center; min-width: 48px !important; height: 32px; padding: 0 10px; border-radius: 99px; background: #dbe2f0; color: var(--ink); font-size: 17px; } .pos.n1 { background: #ffd35c; } .pos.n2 { background: #dfe8f6; } .pos.n3 { background: #f0a878; } .side .pos { margin: 2px 0 6px; font-size: 20px; height: 38px; min-width: 62px !important; box-shadow: 0 4px 12px rgb(0 0 0 / .2); }
 .places { width: min(100%, 560px); margin: 0 auto 24px; } .places .t { margin-top: 0; }
 .grab { touch-action: pan-y; cursor: grab; } .grab:active { cursor: grabbing; }
+
+/* Portada de Volantazo: cinco señales, 3 + 2 en el teléfono */
+.signs { grid-template-columns: repeat(6, 1fr); gap: 8px; } .signs li { grid-column: span 2; padding: 8px 4px 10px; border-radius: 20px; } .signs li:nth-child(4) { grid-column: 2 / span 2; } .signs img { width: 62px; height: 62px; } .show { height: min(32dvh, 360px); }
+@media (min-width: 720px) and (min-height: 501px) { .signs { grid-template-columns: repeat(5, 1fr); } .signs li, .signs li:nth-child(4) { grid-column: auto; } .signs img { width: 84px; height: 84px; } }
+@media (orientation: landscape) and (max-height: 500px) { .show { height: 52dvh; } .signs img { width: 52px; height: 52px; } }
+@media (orientation: portrait) and (max-height: 720px) { .show { height: 18dvh; } .signs { margin-bottom: 12px; } .signs img { width: 46px; height: 46px; } .signs li { padding: 6px 2px 8px; } .signs small { font-size: 12px; } }
+@media (orientation: landscape) and (max-height: 500px) { .show { height: 46dvh; } .signs img { width: 42px; height: 42px; } }

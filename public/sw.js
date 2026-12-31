@@ -1,5 +1,5 @@
 // Funciona sin conexión: la app se pide a la red primero (para recibir mejoras) y cae a la copia guardada.
-const V = 'playbit-v7';
+const V = 'playbit-v8';
 const SHELL = ['./', 'css/app.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'fonts/figtree.woff2', 'fonts/modak.woff2', 'vendor/three-2.js',
   ...['app', 'backend', 'cars', 'core', 'countries', 'drive', 'fx', 'icons', 'kids', 'models', 'party', 'pics', 'play', 'road', 'splash', 'stage', 'store', 'toys', 'trivia', 'trivia-mas', 'ui'].map(f => `js/${f}.js`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));

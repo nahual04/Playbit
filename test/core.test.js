@@ -118,12 +118,13 @@ test('versus: gana quien más puntos y, a igualdad, menos tiempo', () => {
 });
 
 test('Volantazo: misma carretera para la misma semilla, siempre con un carril libre alcanzable y cada vez más rápido', () => {
-  assert.ok(speedAt(0) === 20 && speedAt(500) > speedAt(100) && speedAt(1e6) <= 54);
+  assert.ok(speedAt(0) === 25 && speedAt(500) > speedAt(100) && speedAt(1e6) <= 62);
   assert.ok(rateOf('car', 3) < 1 && rateOf('car', 0) > 1 && rateOf('gas', 0) === 1);
   for (let s = 0; s < 60; s++) {
     const a = makeRoad(s), b = makeRoad(s); let prev = null; const seen = [];
     for (let i = 0; i < 160; i++) {
       const f = a.row(); assert.deepEqual(f, b.row()); assert.ok(f.open.length >= 1);
+      assert.ok(f.items.filter(o => o.kind === 'gas').length <= 1, 'los botes no salen juntos'); assert.equal(new Set(f.items.map(o => o.lane)).size, f.items.length);
       for (const o of f.items) { if (o.kind !== 'gas') assert.ok(!f.open.includes(o.lane)); else assert.ok(f.open.includes(o.lane)); if (o.kind === 'car') assert.ok(lenOf(o.type) > 4); }
       if (prev) {
         assert.ok(f.open.some(l => prev.open.some(p => Math.abs(l - p) <= 2)));
@@ -132,6 +133,7 @@ test('Volantazo: misma carretera para la misma semilla, siempre con un carril li
       }
       prev = f; seen.push(...f.items);
     }
+    for (const k of ['gas', 'oil', 'hole', 'fence', 'car']) assert.ok(seen.some(o => o.kind === k), k);
     for (const f of seen.filter(o => o.kind === 'fence')) for (const c of seen) if (c.kind === 'car' && c.lane === f.lane) { const x = (f.d - c.k * c.d) / (1 - c.k), z = f.d - x; assert.ok(z < -14 || z > 149, 'ningún coche atraviesa una barricada'); }
   }
   assert.deepEqual([0, 100, 300, 600, MAX].map(driveStars), [0, 1, 2, 3, 3]);

@@ -6,7 +6,7 @@ import { $, $$, esc, icon, img, canvas, num, clock, mount, toast, sheet, sound, 
 import { paint, live } from './stage.js';
 import { playRound, playSudoku, playMemory, LIGHT } from './play.js';
 import { playDrive } from './drive.js';
-import { GAS, FENCE } from './road.js';
+import { GAS, LOSS } from './road.js';
 import './toys.js';
 import { levelUp, achieve, nextItem, paintOf, afterParty, dropParty, flush, setBlocked } from './party.js';
 import { connect } from './backend.js';
@@ -114,7 +114,7 @@ function garage() {
   const best = state.best.drive, item = (m, t, d) => `<li>${img(m, 224)}<b>${t}</b><small>${d}</small></li>`;
   mount(view, `<section class="page levels garage k-drive"><header><a class="round" href="#inicio" aria-label="Volver al inicio">${icon('arrow-left')}</a><div><h1>Volantazo</h1><p>${best ? `Tu récord: ${num(best)} puntos` : 'Cuanto más aguantes, más rápido irás'}</p></div></header>
     <div class="show">${canvas('coche:jugador', { zoom: 1.25, sway: 0.7, rot: [0.42, 0.75, 0] })}</div>
-    <ul class="signs">${item('gasolina', `+${GAS} puntos`, 'Recoge gasolina')}${item('barricada', `−${FENCE} puntos`, 'Evita barricadas')}${item('coche:sedan', '−1 corazón', 'No choques')}</ul>
+    <ul class="signs">${item('gasolina', `+${GAS} puntos`, 'Recoge gasolina')}${item('barricada', `−${LOSS.fence} puntos`, 'Evita barricadas')}${item('bache', `−${LOSS.hole} puntos`, 'Rodea los baches')}${item('aceite', `−${LOSS.oil} puntos`, 'El aceite patina')}${item('coche:sedan', '−1 corazón', 'No choques')}</ul>
     <button class="btn wide" data-do="play">${icon('play')}Arrancar</button>
     <p class="rule"><span>${icon('hand-swipe-right')}Arrastra el auto con el dedo</span><span>${icon('keyboard')}Flechas o A y D</span></p></section>`, { play: () => { sound('go'); play(ENDLESS, { level: 1 }); } });
 }
