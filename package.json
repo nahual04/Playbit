@@ -1,0 +1,22 @@
+{
+  "name": "playbit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PWA de minijuegos: banderas, trivia, mates, sudoku y retos entre jugadores",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "assets": "node scripts/build-assets.js",
+    "demo": "node scripts/build-demo.js"
+  },
+  "devDependencies": {
+    "@fontsource-variable/figtree": "^5.2.0",
+    "@phosphor-icons/core": "^2.1.1",
+    "esbuild": "^0.25.0",
+    "flag-icons": "^7.5.0",
+    "three": "^0.180.0",
+    "world-countries": "^5.1.0"
+  }
+}

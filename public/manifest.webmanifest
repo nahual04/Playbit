@@ -1,0 +1,22 @@
+{
+  "name": "playbit",
+  "short_name": "playbit",
+  "description": "Minijuegos de banderas, trivia, mates y sudoku. Gana puntos, sube de nivel y reta a otros jugadores.",
+  "lang": "es",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#4f9ae8",
+  "theme_color": "#4f9ae8",
+  "categories": ["games", "education"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Retos", "url": "./#retos" },
+    { "name": "Ranking", "url": "./#ranking" }
+  ]
+}
