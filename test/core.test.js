@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as c from '../public/js/core.js';
 import { TRIVIA } from '../public/js/trivia.js';
-import { ITEMS, memoryLevel, memoryScore, memoryStars } from '../public/js/kids.js';
+import { ITEMS, memoryLevel, memoryScore, memoryStars, memoryCosts } from '../public/js/kids.js';
 import { HANG, plain, isLetter, hangPoints } from '../public/js/frases.js';
 import { makeSquad, makeWorld, FOES, airStars } from '../public/js/squad.js';
 import { makeRoad, makeCop, LANES, speedAt, rateOf, lenOf, driveStars, MAX } from '../public/js/road.js';
@@ -152,4 +152,14 @@ test('Escuadrón: mismas oleadas para la misma semilla y cada vez más enemigos'
   for (const k in FOES) { const f = l.filter(o => o.type === k); assert.ok(f.length, k); assert.ok(f[0].t >= FOES[k].from); } assert.ok(l.every(o => Math.abs(o.x) <= 1.2));
   const B = { x: 9.5, top: -19, bot: 19 }, run = () => { const w = makeWorld('y', B); let i = 0; while (!w.over && w.t < 300) w.tick(1 / 60, { x: Math.sin(i++ / 70) * 7, z: 12 }); return w; }, w = run();
   assert.ok(w.over && w.kills > 5 && w.lives === 0); assert.equal(run().t, w.t); assert.deepEqual([0, 30, 75, 150].map(airStars), [0, 1, 2, 3]);
+});
+
+test('parejas: solo cuesta una oportunidad el fallo que se podía evitar', () => {
+  const d = ['a', 'b', 'a', 'b', 'c', 'c'].map(key => ({ key }));
+  assert.ok(!memoryCosts(d, new Set(), 0, 1), 'dos cartas nuevas'); assert.ok(!memoryCosts(d, new Set([0]), 0, 1), 'la primera repetida y la segunda nueva');
+  assert.ok(memoryCosts(d, new Set([1]), 0, 1), 'segunda ya vista'); assert.ok(memoryCosts(d, new Set([2]), 0, 1), 'su pareja ya se había visto');
+  for (let lv = 1; lv <= c.TOP; lv++) { // con buena memoria nunca se pierde
+    const deck = c.memoryDeck(memoryLevel(lv), 'm' + lv), seen = new Set(), ok = new Set(), twin = i => deck.findIndex((k, j) => j !== i && k.key === deck[i].key);
+    while (ok.size < deck.length) { const known = [...seen].find(i => !ok.has(i) && seen.has(twin(i))), x = known ?? deck.findIndex((_, i) => !seen.has(i)), y = seen.has(twin(x)) ? twin(x) : deck.findIndex((_, i) => i !== x && !seen.has(i)); if (y === twin(x)) ok.add(x).add(y); else assert.ok(!memoryCosts(deck, seen, x, y)); seen.add(x).add(y); }
+  }
 });

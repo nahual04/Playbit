@@ -2,7 +2,7 @@
 // Ambas reciben { el, cfg, seed, onScore, onEnd, onQuit } y devuelven una función de limpieza.
 import { makeRound, pointsFor, saidCountry, makeSudoku, SIZES, sudokuScore, LIVES, cfgLevel, secondsFor, starsFor, heardCountries, hasLonger, memoryDeck, questionId } from './core.js';
 import { seenIn, markSeen } from './store.js';
-import { itemOf, memoryScore, memoryStars } from './kids.js';
+import { itemOf, memoryScore, memoryStars, memoryCosts } from './kids.js';
 import { TRIVIA_CATS } from './trivia.js';
 import { $, $$, esc, icon, clock, mount, sound, calm, burst, countUp, img, speak, hush, listening } from './ui.js';
 import { live, ok3d, paint } from './stage.js';
@@ -13,6 +13,9 @@ import './pics.js';
 export const LIGHT = new Set(['math', 'count', 'shadow']);
 const shell = g => `game g-${g}${LIGHT.has(g) ? ' g-light' : ''}`;
 const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+let closing = null; // sesión de voz que aún se está cerrando
+const micState = async () => { try { return (await navigator.permissions.query({ name: 'microphone' })).state; } catch { return ''; } };
+const IPHONE_APP = navigator.standalone === true;
 const load = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
 // En claude.ai las banderas van juntas en flags.json (scripts/build-demo.js); en el servidor propio, cada una en su archivo
 let pack;
@@ -35,7 +38,7 @@ export function countdown({ paused, onTick, onEnd }) {
   const id = setInterval(step, 100), api = { spent: 0, start(sec, leftMs = sec * 1000) { last = performance.now(); total = sec * 1000; left = leftMs; warned = 0; on = true; onTick(left, total); }, stop() { step(); on = false; }, end() { on = false; clearInterval(id); } };
   return api;
 }
-export const heartsHtml = n => `<span class="hearts" role="img" aria-label="${n} oportunidades">${Array.from({ length: LIVES }, (_, i) => `<i class="${i < n ? '' : 'off'}">${icon(i < n ? 'heart' : 'heart-break')}</i>`).join('')}</span>`;
+export const heartsHtml = n => `<span class="hearts" role="img" aria-label="${n} ${n === 1 ? 'oportunidad' : 'oportunidades'}">${Array.from({ length: LIVES }, (_, i) => `<i class="${i < n ? '' : 'off'}">${icon(i < n ? 'heart' : 'heart-break')}</i>`).join('')}</span>`;
 export const timeHtml = '<div class="clockbar"><div class="tb"><i></i></div><b class="secs" role="timer" aria-label="Tiempo restante"></b></div>';
 export const paintTime = (el, left, total, fmt) => { $('.tb i', el).style.transform = `scaleX(${left / total})`; const b = $('.secs', el), t = fmt(left); if (b.textContent !== t) b.textContent = t; $('.clockbar', el).classList.toggle('hot', left <= 5000); };
 
@@ -180,19 +183,26 @@ export function playRound({ el, game, cfg, seed, versus, onScore, onEnd, onQuit 
   }
 
   /* ----- voz ----- */
-  let typing = !Speech; // si la voz falla o se rechaza el permiso, se sigue escribiendo
-  const own = (navigator.languages || [navigator.language]).filter(l => /^es-/i.test(l)), LANGS = [...new Set([...own, 'es-ES', 'es-MX', 'es-US'])];
-  let langAt = 0;
+  let typing = !Speech; // si el jugador lo elige o la voz no puede funcionar aquí, se sigue escribiendo
+  // «es-419» (español de Latinoamérica) es un idioma válido del teléfono, pero los reconocedores de voz no siempre lo aceptan
+  const mine = navigator.languages || [navigator.language], own = mine.filter(l => /^es-[a-z]{2}$/i.test(l)), LANGS = [...new Set([...own, ...(mine.includes('es-419') ? ['es-MX'] : []), 'es-ES', 'es-MX', 'es-US'])];
+  let langAt = 0, granted = false;
   function voice(q) {
-    let rec = null, tries = 0, blanks = 0, resets = 0, done = false, timers = [];
+    let rec = null, tries = 0, blanks = 0, resets = 0, quiet = 0, done = false, timers = [];
     stage.innerHTML = `<div class="top">${level(q)}<h1>Di el nombre del país</h1></div><div class="flag"></div><div class="say"></div>`;
-    flag($('.flag', stage), q);
+    flag($('.flag', stage), q); micState().then(p => { granted = p === 'granted'; });
     const say = $('.say', stage), later = (f, ms) => { timers.forEach(clearTimeout); timers = [setTimeout(f, ms)]; };
-    /* suelta el micrófono: lo que llegue después de esta sesión se ignora */
-    const release = () => { timers.forEach(clearTimeout); const r = rec; rec = null; if (r) { try { r.abort(); } catch { /* ya parado */ } listening(false); held = false; } $('.mic', say)?.classList.remove('on', 'ready'); };
+    /* suelta el micrófono: lo que llegue después de esta sesión se ignora. Con `keep` se va a abrir otra enseguida */
+    const release = keep => {
+      timers.forEach(clearTimeout); const r = rec; rec = null; if (!r) return;
+      if (r.running) { closing = r; setTimeout(() => { if (closing === r) closing = null; }, 900); }
+      try { r.abort(); } catch { /* ya parado */ }
+      $('.mic', say)?.classList.remove('ready'); if (!keep) { listening(false); held = false; $('.mic', say)?.classList.remove('on'); }
+    };
     const finish = ok => { done = true; release(); answer(ok, { title: 'No era ese' }); };
-    function typed(note) {
-      release(); typing = true;
+    /* con `once` solo se escribe esta respuesta: en la siguiente se vuelve a ofrecer el micrófono */
+    function typed(note, once) {
+      release(); typing = !once;
       say.innerHTML = `${note ? `<p class="heard">${esc(note)}</p>` : ''}<form class="type"><label for="ans">Escribe el nombre del país</label><div><input id="ans" autocomplete="off" autocapitalize="words" enterkeyhint="send" spellcheck="false"><button class="btn" aria-label="Comprobar">${icon('check')}</button></div></form>
         <p class="alt">${Speech ? `<button data-a="mic">${icon('microphone')} Usar la voz</button>` : ''}<button data-a="skip">No lo sé</button></p>`;
       $('form', say).onsubmit = e => { e.preventDefault(); const v = $('#ans', say).value.trim(); if (v) finish(saidCountry([v], q.code)); };
@@ -204,24 +214,32 @@ export function playRound({ el, game, cfg, seed, versus, onScore, onEnd, onQuit 
     }
     const heard = t => { const h = $('.heard', say); if (h) h.textContent = t; };
     function listen() {
-      const r = new Speech(); let texts = [], best = '';
+      const r = new Speech(); let texts = [], best = '', asked = false;
       rec = r; listening(true); held = true; heard('Preparando el micrófono'); $('.mic', say).classList.add('on');
       r.lang = LANGS[langAt]; r.interimResults = true; r.maxAlternatives = 5; r.continuous = false;
+      const again = () => { release(true); later(() => { if (!done && open && $('.mic', say)) listen(); else { listening(false); held = false; } }, 250); };
+      const stuck = why => (resets++ < 2 ? again() : typed(why, true));
       /* fin del intento: se decide con todo lo oído, aunque el navegador no lo haya dado por definitivo */
       const conclude = () => {
-        if (rec !== r || done) return; const all = texts, said = best; release();
+        if (rec !== r || done) return; const all = texts, said = best;
+        if (!said && !r.ready && !asked) return stuck('El micrófono no se encendió. Escribe esta respuesta y prueba la voz en la siguiente.');
+        if (!said && !asked && quiet++ < 1) return again(); // silencio: se sigue escuchando sin tener que volver a tocar
+        release();
         if (saidCountry(all, q.code)) return finish(true);
-        if (!said) return ++blanks >= 3 ? typed('El micrófono no me deja oírte bien. Puedes escribir la respuesta.') : heard('No te he oído. Toca y habla un poco más fuerte.');
-        if (!all.some(t => heardCountries(t).length)) return ++blanks >= 4 ? typed(`He oído “${said}”. Prueba a escribirlo.`) : heard(`He oído “${said}” y no reconozco el país. Toca y repítelo.`);
+        if (!said) return ++blanks >= 3 ? typed('El micrófono no me deja oírte bien. Escribe esta respuesta.', true) : heard('No te he oído. Toca y habla un poco más fuerte.');
+        if (!all.some(t => heardCountries(t).length)) return ++blanks >= 4 ? typed(`He oído “${said}”. Prueba a escribirlo.`, true) : heard(`He oído “${said}” y no reconozco el país. Toca y repítelo.`);
         if (++tries >= 2) return finish(false);
         heard(`He oído “${said}”. Te queda otro intento.`);
       };
       const halt = () => { try { r.stop(); } catch { /* ya parado */ } later(conclude, 1200); }; // hay móviles que nunca avisan del final
-      r.halt = halt;
-      const again = () => { release(); if (!done && open && $('.mic', say)) setTimeout(() => !rec && !done && open && $('.mic', say) && listen(), 250); };
-      r.onstart = () => { if (rec !== r) return; held = !versus; $('.mic', say)?.classList.add('ready'); heard('Te escucho, habla ahora'); later(halt, 9000); };
+      r.halt = () => { if (r.ready && performance.now() - r.at > 700) { asked = true; halt(); } }; // un segundo toque mientras se prepara no lo apaga
+      /* «start» llega antes de que el micrófono capte sonido: solo se invita a hablar cuando ya capta */
+      const ready = () => { if (rec !== r || r.ready) return; r.ready = true; r.at = performance.now(); granted = true; held = !versus; $('.mic', say)?.classList.add('ready'); heard('Te escucho, habla ahora'); later(halt, 9000); };
+      r.onstart = () => { if (rec === r) later(ready, 1500); }; // por si el navegador no avisa de la captura
+      r.onaudiostart = ready;
+      r.onspeechstart = () => { if (rec !== r || texts.length) return; ready(); heard('Te estoy oyendo'); later(halt, 9000); };
       r.onresult = e => {
-        if (rec !== r || done) return;
+        if (rec !== r || done) return; ready();
         // Se juntan todos los trozos: según el navegador, la frase llega entera, por partes o repetida
         const parts = Array.from(e.results, x => Array.from(x, a => a.transcript.trim())).filter(p => p[0]), lead = parts.slice(0, -1).map(p => p[0]).join(' ');
         const now = [...(parts.at(-1) || []).map(t => `${lead} ${t}`.trim()), ...parts.flat()]; if (!now.length) return;
@@ -234,17 +252,23 @@ export function playRound({ el, game, cfg, seed, versus, onScore, onEnd, onQuit 
       r.onerror = e => {
         if (rec !== r || done) return;
         if (e.error === 'language-not-supported' && langAt < LANGS.length - 1) { langAt++; return again(); }
-        if (['network', 'aborted'].includes(e.error) && !texts.length && resets++ < 2) return again();
         if (e.error === 'not-allowed') return typed('El micrófono está bloqueado. Actívalo en los permisos del navegador o escribe la respuesta.');
-        if (e.error === 'audio-capture') return typed('No encuentro ningún micrófono. Puedes escribir la respuesta.');
-        if (['service-not-allowed', 'language-not-supported', 'network'].includes(e.error) && !texts.length) return typed('El reconocimiento de voz no está disponible aquí. Puedes escribir la respuesta.');
+        if (e.error === 'audio-capture') return resets++ < 1 ? again() : typed('No puedo usar el micrófono. Cierra otras apps que lo estén usando o escribe la respuesta.', true);
+        if (['service-not-allowed', 'language-not-supported'].includes(e.error) && !texts.length) return typed(IPHONE_APP ? 'El iPhone no deja usar la voz en la app instalada. Ábrela en Safari o escribe la respuesta.' : 'El reconocimiento de voz no está disponible aquí. Puedes escribir la respuesta.');
+        if (e.error === 'network' && !texts.length) return stuck('El reconocimiento de voz necesita internet y no responde. Escribe esta respuesta.');
+        if (e.error === 'aborted' && !texts.length) return stuck('El micrófono se cortó. Escribe esta respuesta y prueba la voz en la siguiente.');
         conclude();
       };
-      r.onend = conclude;
-      later(() => { if (rec === r) typed('El micrófono no responde. Puedes escribir la respuesta.'); }, 20000); // da tiempo a aceptar el permiso
-      try { r.start(); } catch { typed('El reconocimiento de voz no está disponible aquí. Puedes escribir la respuesta.'); }
+      r.onend = () => { r.running = false; if (closing === r) closing = null; conclude(); };
+      /* el micrófono anterior tiene que haberse cerrado del todo: si no, el nuevo se corta o se queda mudo */
+      const start = () => {
+        if (rec !== r) return; if (closing) return later(start, 50);
+        later(() => stuck('El micrófono no responde. Escribe esta respuesta y prueba la voz en la siguiente.'), granted ? 5000 : 20000); // sin permiso todavía, da tiempo a aceptarlo
+        try { r.start(); r.running = true; } catch { stuck('El reconocimiento de voz no está disponible ahora. Escribe esta respuesta.'); }
+      };
+      start();
     }
-    say.onclick = e => { const a = e.target.closest('[data-a]')?.dataset.a; if (!open) return; if (a === 'rec') rec ? rec.halt() : listen(); if (a === 'type') typed(); if (a === 'mic') { blanks = 0; mic(); } if (a === 'skip') finish(false); };
+    say.onclick = e => { const a = e.target.closest('[data-a]')?.dataset.a; if (!open) return; if (a === 'rec') { if (rec) rec.halt(); else if (!$('.mic', say).classList.contains('on')) { resets = quiet = 0; listen(); } } if (a === 'type') typed(); if (a === 'mic') { blanks = 0; mic(); } if (a === 'skip') finish(false); };
     typing ? typed(Speech ? '' : 'Tu navegador no reconoce la voz, así que aquí se escribe.') : mic();
     return () => { done = true; release(); $$('button,input', say).forEach(b => (b.disabled = true)); };
   }
@@ -331,33 +355,35 @@ export function playSudoku({ el, cfg, seed, resume, versus, onSave, onScore, onE
 /* ================= parejas ================= */
 export function playMemory({ el, cfg, seed, versus, onScore, onEnd, onQuit }) {
   const deck = memoryDeck(cfg, seed), N = deck.length, [a, b] = { 6: [2, 3], 8: [2, 4], 12: [3, 4], 16: [4, 4], 20: [4, 5] }[N];
-  let up = [], found = 0, misses = 0, dead = false, busy = true; const timers = new Set(), wait = (f, ms) => { const t = setTimeout(() => { timers.delete(t); f(); }, ms); timers.add(t); };
+  let up = [], found = 0, misses = 0, lives = LIVES, dead = false, busy = true; const seen = new Set(), timers = new Set(), wait = (f, ms) => { const t = setTimeout(() => { timers.delete(t); f(); }, ms); timers.add(t); };
   const worth = () => memoryScore(cfg, misses);
-  mount(el, `<section class="${shell('memory')}"><header class="bar"><button class="round" data-do="quit" aria-label="Salir del juego">${icon('x')}</button><h1>Parejas<small>Nivel ${cfg.level}</small></h1><span class="tag got">${icon('cards')}<b>0/${cfg.pairs}</b></span><span class="tag pts"><b>${worth()}</b> pts</span></header>${timeHtml}
+  mount(el, `<section class="${shell('memory')}"><header class="bar"><button class="round" data-do="quit" aria-label="Salir del juego">${icon('x')}</button><h1>Parejas<small>Nivel ${cfg.level}</small></h1><span class="tag got">${icon('cards')}<b>0/${cfg.pairs}</b></span>${heartsHtml(lives)}<span class="tag pts"><b>${worth()}</b> pts</span></header>${timeHtml}
     <div class="memo" style="--a:${a};--b:${b}">${deck.map((c, i) => `<button class="mc up" style="--i:${i}" data-do="flip" data-v="${i}"><span><i class="bk">${icon('star')}</i><i class="fr">${c.text ? `<b class="${c.word.length > 6 ? 'long' : ''}">${esc(c.word.toUpperCase())}</b>` : img(c.key, 192)}</i></span></button>`).join('')}</div><p class="tip" aria-live="polite">Fíjate bien en dónde está cada una</p></section>`,
     { quit: () => onQuit(), flip: v => flip(+v) });
   const cards = $$('.mc', el), tip = $('.tip', el);
   const show = (i, on) => { cards[i].classList.toggle('up', on); cards[i].setAttribute('aria-label', `Carta ${i + 1}, ${on ? deck[i].word : 'boca abajo'}`); };
-  const clk = countdown({ paused: () => !versus && (document.hidden || $('#layer').childElementCount > 0), onTick: (l, t) => paintTime(el, l, t, x => clock(Math.ceil(x / 1000) * 1000)), onEnd: () => finish(false) });
+  const clk = countdown({ paused: () => !versus && (document.hidden || $('#layer').childElementCount > 0), onTick: (l, t) => paintTime(el, l, t, x => clock(Math.ceil(x / 1000) * 1000)), onEnd: () => finish(false, '¡Se acabó el tiempo!') });
   paintTime(el, cfg.secs * 1000, cfg.secs * 1000, clock); cards.forEach((_, i) => show(i, true));
   wait(() => { cards.forEach((_, i) => show(i, false)); sound('whoosh'); tip.textContent = cfg.words ? 'Une cada dibujo con su palabra' : 'Busca dos iguales'; busy = false; clk.start(cfg.secs); }, 1200 + cfg.pairs * 260);
   function flip(i) {
     if (dead || busy || up.includes(i) || cards[i].classList.contains('ok')) return;
     show(i, true); up.push(i); sound('key'); if (up.length < 2) return;
-    const [x, y] = up;
+    const [x, y] = up, costs = memoryCosts(deck, seen, x, y); seen.add(x).add(y);
     if (deck[x].key === deck[y].key) {
       up = []; found++; [x, y].forEach(k => cards[k].classList.add('ok')); $('.got b', el).textContent = `${found}/${cfg.pairs}`; tip.textContent = `¡Bien! ${deck[x].word[0].toUpperCase()}${deck[x].word.slice(1)}`;
       sound('ok'); onScore?.({ score: 0, correct: found, total: cfg.pairs, ms: Math.round(clk.spent) });
       if (found === cfg.pairs) finish(true);
     } else {
-      busy = true; misses++; tip.textContent = 'No son iguales, recuerda dónde están'; $('.pts b', el).textContent = worth();
+      busy = true; misses++; $('.pts b', el).textContent = worth();
+      if (costs) { lives--; $('.hearts', el).outerHTML = heartsHtml(lives); $$('.hearts i', el)[lives].classList.add('gone'); sound('no'); if (!lives) return finish(false, '¡Te quedaste sin oportunidades!'); }
+      tip.textContent = costs ? `Esa ya la habías volteado. ${lives === 1 ? 'Te queda 1 oportunidad' : `Te quedan ${lives} oportunidades`}` : 'Era nueva, no pierdes oportunidad';
       wait(() => { [x, y].forEach(k => show(k, false)); up = []; busy = dead; }, 950);
     }
   }
-  function finish(won) {
+  function finish(won, why) {
     if (dead) return; dead = true; clk.end(); const points = won ? worth() : 0;
-    if (!won) { tip.textContent = '¡Se acabó el tiempo!'; sound('no'); cards.forEach((_, i) => show(i, true)); }
-    wait(() => onEnd({ points, correct: found, total: cfg.pairs, ms: Math.round(clk.spent), log: [{ ok: won, diff: 1, points }], done: won, stars: won ? memoryStars(cfg, misses) : 0, misses }), won ? 1100 : 1700);
+    if (!won) { tip.textContent = why; if (lives) sound('no'); cards.forEach((_, i) => show(i, true)); }
+    wait(() => onEnd({ points, correct: found, total: cfg.pairs, ms: Math.round(clk.spent), log: [{ ok: won, diff: 1, points }], done: won, stars: won ? memoryStars(cfg, misses) : 0, misses, out: !lives }), won ? 1100 : 1700);
   }
   return () => { dead = true; clk.end(); timers.forEach(clearTimeout); };
 }

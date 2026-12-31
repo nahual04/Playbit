@@ -136,7 +136,7 @@ function levels(g) {
   mount(view, `<section class="page levels k-${g}${shade(g)}"><header><a class="round" href="#inicio" aria-label="Volver al inicio">${icon('arrow-left')}</a><div><h1>${GAMES[g].name}</h1><p>${at === TOP && state.stars[g][TOP] ? '¡Todos los niveles completados!' : `Vas por el nivel ${at} de ${TOP}`}</p></div>${canvas(GAMES[g].card, { zoom: 1.12, sway: 0.4 }, 'hd3')}</header>
     ${sv ? `<button class="resume" data-do="resume">${icon('play')}<span><b>Continuar nivel ${sv.level}</b><small>Llevas ${clock(sv.s.ms)}</small></span></button>` : ''}
     <div class="lvgrid">${Array.from({ length: TOP }, tile).join('')}</div>
-    <p class="rule">${g === 'memory' ? '' : `<span>${icon('heart')}${LIVES} oportunidades</span>`}<span>${icon('timer')}Contra el reloj</span></p></section>`,
+    <p class="rule"><span>${icon('heart')}${LIVES} oportunidades</span><span>${icon('timer')}Contra el reloj</span></p></section>`,
   { lv: (v, b) => { b.classList.add('go'); sound('go'); setTimeout(() => current === 'niveles' && play(g, { level: +v }), calm() ? 0 : 260); },
     no: (v, b) => { sound('no'); if (!calm()) b.animate([{ transform: 'none' }, { transform: 'translateX(-7px)' }, { transform: 'translateX(7px)' }, { transform: 'none' }], 260); toast(`Completa el nivel ${v - 1} para abrirlo`); },
     resume: () => play('sudoku', { level: sv.level }, { resume: sv }) });
@@ -175,7 +175,7 @@ const progress = (p, cls = '') => { const L = levelInfo(p); return `<div class="
 function finish(g, cfg, r, out, code) {
   cleanup?.(); cleanup = null; if (code) { state.vs[code] = { score: r.mark ?? r.points, correct: r.correct, total: r.total, ms: r.ms }; save(); }
   const lv = cfgLevel(cfg), run = endless(g), air = g === 'air', title = run ? (r.record ? '¡Nuevo récord!' : air ? '¡Buen vuelo!' : '¡Qué carrera!') : !r.done ? '¡Casi!' : r.stars === 3 ? '¡Perfecto!' : r.stars === 2 ? '¡Muy bien!' : '¡Superado!';
-  const sub = air ? `Aguantaste ${lasted(r.mark)}, récord ${lasted(state.best.air)}` : run ? `${r.km.toFixed(1)} km, récord ${num(state.best.drive)}` : !r.done ? (WHOLE[g] ? 'El tablero se quedó a medias' : 'Te quedaste sin oportunidades') : out.opened ? `Nivel ${out.opened} desbloqueado` : `${GAMES[g].name}, nivel ${lv} completado`;
+  const sub = air ? `Aguantaste ${lasted(r.mark)}, récord ${lasted(state.best.air)}` : run ? `${r.km.toFixed(1)} km, récord ${num(state.best.drive)}` : !r.done ? (WHOLE[g] && !r.out ? 'El tablero se quedó a medias' : 'Te quedaste sin oportunidades') : out.opened ? `Nivel ${out.opened} desbloqueado` : `${GAMES[g].name}, nivel ${lv} completado`;
   const detail = air ? [['timer', 'Tiempo', clock(r.ms)], ['target', 'Derribos', r.kills], ['trophy', 'Récord', lasted(state.best.air)]] : run ? [['timer', 'Tiempo', clock(r.ms)], ['fire', 'Gasolina', r.cans], ['trend-up', 'Rebasados', r.passed]] : g === 'sudoku' ? [['timer', 'Tiempo', clock(r.ms)], ['x', 'Errores', r.errors], ['lightbulb', 'Pistas', r.hints]] : g === 'memory' ? [['cards', 'Parejas', `${r.correct}/${r.total}`], ['timer', 'Tiempo', clock(r.ms)], ['x', 'Fallos', r.misses]] : [['target', 'Aciertos', `${r.correct}/${r.total}`], ['timer', 'Tiempo', clock(r.ms)], ['fire', 'Racha', state.streak]];
   const L = levelInfo(state.points), more = !run && !code && r.done && lv < TOP;
   mount(view, `<section class="end ${r.done ? 'won' : 'lost'} e-${g} wait"><div class="rays" aria-hidden="true"></div>

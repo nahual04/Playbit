@@ -27,7 +27,7 @@ const NOTES = {
 export function sound(n) {
   if (!state.sound || mute) return;
   try {
-    ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
+    ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume(); /* en iPhone el micrófono lo deja en «interrupted» */
     for (const [f, at, len, wave, vol, to] of NOTES[n]) {
       const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
       o.type = wave; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + len);
@@ -41,7 +41,7 @@ export function sound(n) {
 export function boom(big = 1) {
   if (!state.sound || mute) return;
   try {
-    ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
+    ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume(); /* en iPhone el micrófono lo deja en «interrupted» */
     const t = ac.currentTime, len = 0.7 * big, b = ac.createBuffer(1, ac.sampleRate * len, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2;
     const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), o = ac.createOscillator(), h = ac.createGain(); n.buffer = b; f.type = 'lowpass'; f.frequency.setValueAtTime(2400, t); f.frequency.exponentialRampToValueAtTime(120, t + len); g.gain.value = 0.4;
     n.connect(f).connect(g).connect(ac.destination); o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(34, t + 0.4); h.gain.setValueAtTime(0.35, t); h.gain.exponentialRampToValueAtTime(0.001, t + 0.45); o.connect(h).connect(ac.destination); n.start(t); o.start(t); o.stop(t + 0.5);

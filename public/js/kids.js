@@ -99,6 +99,8 @@ export function makeMemory({ pairs, words, level }, r) {
   const its = r.shuffle(ITEMS.filter(i => i.word.length <= 8 && (level > 3 || i.tier < 3))).slice(0, pairs);
   return r.shuffle(its.flatMap(i => [{ key: i.key, word: i.word }, { key: i.key, word: i.word, text: words }]));
 }
+/** ¿Este fallo cuesta una oportunidad? Solo si se podía evitar: la segunda carta, o la pareja de la primera, ya se había volteado antes. */
+export const memoryCosts = (deck, seen, x, y) => seen.has(y) || deck.some((c, i) => i !== x && c.key === deck[x].key && seen.has(i));
 /** Equivocarse es parte del juego: solo restan los fallos a partir de la mitad de las parejas. */
 export const memoryScore = (cfg, misses) => Math.round(cfg.points * Math.max(0.4, 1 - Math.max(0, misses - cfg.pairs / 2) * 0.05));
 export const memoryStars = (cfg, misses) => (misses <= cfg.pairs ? 3 : misses <= cfg.pairs * 2 ? 2 : 1);
