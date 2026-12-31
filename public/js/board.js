@@ -1,4 +1,4 @@
-// Expreso: el tablero (vía con puentes, casillas y señales) y las reglas de la partida. Sin interfaz, con pruebas.
+// Sabelotodo: el tablero (vía con puentes, casillas y señales) y las reglas de la partida. Sin interfaz, con pruebas.
 import { rng, twins } from './core.js';
 import { COUNTRIES } from './countries.js';
 import { TRIVIA } from './trivia.js';
@@ -73,13 +73,13 @@ export function move(G, squares, die) {
   const p = G.players[G.turn], to = Math.min(squares.length - 1, p.pos + die), q = squares[to];
   return { from: p.pos, to, square: q, then: q.type === 'go' ? to + q.n : q.type === 'back' ? to - q.n : null };
 }
-/** Cierra el turno. Con pregunta: si acierta se queda, y si falla vuelve a donde estaba. Un 6 con acierto repite. */
-export function close(G, mv, die, ok) {
+/** Cierra el turno. Con pregunta: si acierta se queda, y si falla vuelve a donde estaba. */
+export function close(G, mv, ok) {
   const p = G.players[G.turn];
   if (mv.then !== null) p.pos = mv.then; else { p.asked++; if (ok) { p.ok++; p.pos = mv.to; } }
-  const won = ok && mv.square.type === 'goal', again = !won && ok && die === 6 && mv.then === null;
-  if (!won && !again) { G.turn = (G.turn + 1) % G.players.length; if (!G.turn) G.round++; }
-  return { won, again };
+  const won = ok && mv.square.type === 'goal';
+  if (!won) { G.turn = (G.turn + 1) % G.players.length; if (!G.turn) G.round++; }
+  return { won };
 }
 /** Clasificación: por casilla y, a igualdad, por aciertos. Los empates comparten lugar. */
 export const standings = G => { const v = p => p.pos * 1000 + p.ok, l = [...G.players].sort((a, b) => v(b) - v(a)); return l.map(p => ({ ...p, place: 1 + l.filter(o => v(o) > v(p)).length })); };

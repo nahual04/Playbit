@@ -1,4 +1,4 @@
-// Preguntas de inventos y tecnología para Expreso. Una por línea: dificultad|pregunta|correcta|incorrecta|incorrecta|incorrecta
+// Preguntas de inventos y tecnología para Sabelotodo. Una por línea: dificultad|pregunta|correcta|incorrecta|incorrecta|incorrecta
 export const INVENTOS = `1|¿Qué aparato sirve para hablar con alguien que está lejos?|El teléfono|La lavadora|El microondas|La plancha
 1|¿Qué aparato mantiene fría la comida?|El refrigerador|El horno|La licuadora|La tostadora
 1|¿Cuántas ruedas tiene una bicicleta?|2|3|4|1

@@ -1,4 +1,4 @@
-// Expreso en 3D: el tablero con su paisaje, la vía, las casillas, las señales, los trenes, el dado y las fichas.
+// Sabelotodo en 3D: el tablero con su paisaje, la vía, las casillas, las señales, los trenes, el dado y las fichas.
 import * as T from '../vendor/three-2.js';
 import { kit, build, register, registerMedals, medal } from './models.js';
 import { spawn, bake } from './cars.js';

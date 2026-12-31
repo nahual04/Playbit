@@ -1,4 +1,4 @@
-// Expreso: juego de mesa con tablero 3D, dado y preguntas para 2 a 6 jugadores en el mismo dispositivo.
+// Sabelotodo: juego de mesa con tablero 3D, dado y preguntas para 2 a 6 jugadores en el mismo dispositivo.
 import * as T from '../vendor/three-2.js';
 import { guard, rest } from './stage.js';
 import { rng, levelOf, newSeed } from './core.js';
@@ -23,7 +23,7 @@ export function lobby(el, { back, play }) {
   const me = list.find(p => p.me); me.name = state.name; me.avatar = state.avatar;
   const save = table.save, draw = () => {
     const t = tints(list.map(p => p.avatar)); keep();
-    mount(el, `<section class="page levels lobby k-board"><header><button class="round" data-do="back" aria-label="Volver al inicio">${icon('arrow-left')}</button><div><h1>Expreso</h1><p>Tira el dado, responde y llega a la meta</p></div><canvas class="hd3" data-live="card-board" data-o='{"zoom":1.1,"sway":0.4}' aria-hidden="true"></canvas></header>
+    mount(el, `<section class="page levels lobby k-board"><header><button class="round" data-do="back" aria-label="Volver al inicio">${icon('arrow-left')}</button><div><h1>Sabelotodo</h1><p>Tira el dado, responde y llega a la meta</p></div><canvas class="hd3" data-live="card-board" data-o='{"zoom":1.1,"sway":0.4}' aria-hidden="true"></canvas></header>
       ${save ? `<button class="resume" data-do="resume">${icon('play')}<span><b>Continuar la partida</b><small>${save.players.map(p => esc(p.name)).join(', ')}</small></span></button>` : ''}
       <h2>Jugadores</h2><ul class="crew">${list.map((p, i) => `<li style="--p:${COLORS[i]}"><button class="face" data-do="face" data-v="${i}" ${p.me ? 'disabled' : ''} aria-label="${p.me ? 'Tu avatar' : 'Cambiar avatar'}">${img(skin({ avatar: p.avatar, tint: t[i] }), 160)}</button>
         <div>${p.me ? `<b>${esc(p.name)}</b><small>Tú</small>` : `<input data-i="${i}" maxlength="12" value="${esc(p.name)}" aria-label="Nombre del jugador ${i + 1}" autocomplete="off">${p.bot ? '<small>Juega la app</small>' : ''}`}</div>
@@ -48,7 +48,7 @@ export function lobby(el, { back, play }) {
 /* ---------- partida ---------- */
 export function playBoard({ el, game: G, onQuit, onEnd, again, home }) {
   const squares = makeSquares(LENGTHS[G.length][1]), last = squares.length - 1, dice = rng(newSeed()), P = G.players, asked = []; let spent = G.ms || 0;
-  mount(el, `<section class="game g-drive g-board"><canvas class="road" role="img" aria-label="Tablero de Expreso"></canvas><div class="tagsx" aria-hidden="true"></div>
+  mount(el, `<section class="game g-drive g-board"><canvas class="road" role="img" aria-label="Tablero de Sabelotodo"></canvas><div class="tagsx" aria-hidden="true"></div>
     <header class="bar"><button class="round" data-do="quit" aria-label="Salir">${icon('x')}</button><ol class="train">${P.map((p, i) => `<li style="--p:${COLORS[i]}" aria-label="${esc(p.name)}">${img(skin(p), 128)}<b>0</b></li>`).join('')}</ol><button class="round" data-do="map" aria-label="Ver todo el tablero" aria-pressed="false">${icon('map-trifold')}</button></header>
     <div class="pops" aria-live="polite"></div><p class="how out"></p><div class="dock"></div></section>`, { quit: () => onQuit(), map: (_, b) => { wide = !wide; b.setAttribute('aria-pressed', wide); } });
   const cv = $('.road', el), dock = $('.dock', el), pops = $('.pops', el), tagBox = $('.tagsx', el); let wide = false, gl;
@@ -147,28 +147,27 @@ export function playBoard({ el, game: G, onQuit, onEnd, again, home }) {
     $('.opt:not(:disabled)', dock)?.focus({ preventScroll: true });
     let pick; if (p.bot) { await wait(1700); pick = botHits(p.level, dice) ? good : dice.pick([0, 1, 2, 3].filter(i => i !== good)); } else pick = await press();
     if (dead) return; const ok = pick === good, btn = $$('.opt', dock); btn.forEach(b => { b.disabled = true; }); btn[pick].classList.add(ok ? 'ok' : 'no'); btn[good].classList.add('ok'); sound(ok ? 'ok' : 'no'); asked.push({ me: p.me, ok, diff: p.level, mode: 'choice' });
-    const six = ok && rolled === 6 && !goal, note = goal ? (ok ? '¡Llegaste a la meta!' : `Era “${esc(q.answer)}”. Vuelves a la casilla ${p.pos}`) : ok ? (six ? '¡Correcto! Sacaste 6: tiras otra vez' : '¡Correcto! Te quedas en la casilla') : `Era “${esc(q.answer)}”. Vuelves ${p.pos ? `a la casilla ${p.pos}` : 'a la salida'}`;
+    const note = goal ? (ok ? '¡Llegaste a la meta!' : `Era “${esc(q.answer)}”. Vuelves a la casilla ${p.pos}`) : ok ? '¡Correcto! Te quedas en la casilla' : `Era “${esc(q.answer)}”. Vuelves ${p.pos ? `a la casilla ${p.pos}` : 'a la salida'}`;
     $('footer', dock).innerHTML = `<p class="${ok ? 'yes' : 'nope'}">${note}</p>${p.bot ? '' : `<button class="btn wide" data-do="next">${goal && ok ? '¡A celebrar!' : 'Seguir'}</button>`}`; if (ok) burst($('.qcard', dock), { n: 26, y: 0.2 });
     if (p.bot) await wait(1900); else { $('footer .btn', dock).focus({ preventScroll: true }); await press(); }
     return ok;
   }
-  let rolled = 0;
   async function turn() {
     const i = G.turn, p = P[i], m = men[i]; board(); focus = i; m.wide = 0; table.save = { ...G, ms: spent }; keep();
     if (p.bot) { setDock(`<div class="now">${img(skin(p), 128)}<p><b>${esc(p.name)}</b><small>Le toca a la app</small></p></div>`); await wait(1100); }
     else { setDock(`<div class="now">${img(skin(p), 128)}<p><b>${esc(p.name)}</b><small>${p.me && P.filter(x => !x.bot).length < 2 ? 'Es tu turno' : 'Te toca tirar'}</small></p></div><button class="btn" data-do="roll">${icon('dice-five')}Tirar el dado</button>`); $('.btn', dock).focus({ preventScroll: true }); await press(); }
-    if (dead) return; wide = false; $('[data-do=map]', el).setAttribute('aria-pressed', false); setDock(''); rolled = dice.int(1, 6); await throwDie(rolled); if (dead) return;
+    if (dead) return; wide = false; $('[data-do=map]', el).setAttribute('aria-pressed', false); setDock(''); const rolled = dice.int(1, 6); await throwDie(rolled); if (dead) return;
     const mv = move(G, squares, rolled); hideDie(); await walk(i, mv.to); if (dead) return; let ok = false;
     if (mv.then !== null) {
       const up = mv.then > mv.to, n = Math.abs(mv.then - mv.to); say(up ? `¡Avanzas ${n}!` : `Retrocedes ${n}`, up ? 'good' : 'bad'); sound(up ? 'power' : 'skid'); await tween(600, k => { m.spinY = up ? out(k) * 6.283 : Math.sin(k * 25) * 0.4 * (1 - k); m.jump = up ? Math.sin(k * Math.PI) * 0.8 : 0; }); m.spinY = 0; await walk(i, mv.then);
     } else { ok = await ask(p, mv.square); if (dead) return; }
-    const res = close(G, mv, rolled, ok);
+    const res = close(G, mv, ok);
     if (res.won) return finale(i);
     if (mv.then === null) {
       setDock(''); if (ok) { sound('star'); await tween(800, k => { m.jump = Math.abs(Math.sin(k * Math.PI * 2)) * 1.3 * (1 - k * 0.4); m.spinY = out(k) * 6.283 * 2; }); } else { await tween(650, k => { m.spinY = Math.sin(k * 22) * 0.6 * (1 - k); m.sq = 1 - Math.sin(k * Math.PI) * 0.25; }); await walk(i, mv.from); }
       m.spinY = 0; m.jump = 0; m.sq = 1;
     }
-    board(); if (res.again && !dead) { say('¡Otra vez!', 'fast'); await wait(500); } else await wait(250); if (!dead) turn();
+    board(); await wait(250); if (!dead) turn();
   }
   async function finale(i) { // el ganador crece, gira y salta bajo los fuegos artificiales mientras los demás lo celebran
     const m = men[i], p = P[i]; won = true; $('.g-board', el).classList.add('party3'); table.save = null; keep(); board(); setDock(''); m.free = false; sound('level'); say(`¡Gana ${p.name}!`, 'good win'); burst($('.g-board', el), { n: 70, y: 0.35, power: 1.3 }); burst($('.g-board', el), { n: 40, x: 0.2, y: 0.4, delay: 500 }); burst($('.g-board', el), { n: 40, x: 0.8, y: 0.4, delay: 800 });

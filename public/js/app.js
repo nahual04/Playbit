@@ -34,7 +34,7 @@ const GAMES = {
   words: { name: 'Ahorcado', card: 'card-words', cap: 'Palabras y frases' },
   drive: { name: 'Volantazo', card: 'card-drive', cap: 'Esquiva y acelera' },
   air: { name: 'Escuadrón', card: 'card-air', cap: 'Combate en el aire' },
-  board: { name: 'Expreso', card: 'card-board', cap: 'Tablero, dado y 8 temas' },
+  board: { name: 'Sabelotodo', card: 'card-board', cap: 'Tablero, dado y 8 temas' },
 };
 const ORDER = ['math', 'flags', 'board', 'drive', 'air', 'words', 'trivia', 'sudoku', 'memory', 'count', 'shadow', 'series', 'versus'];
 const WHOLE = { sudoku: 'sudoku', memory: 'memory', drive: 'gas', air: 'kills' }; // juegos de una sola partida entera, sin preguntas: contador de completados
@@ -168,11 +168,11 @@ function play(g, cfg, { seed = newSeed(), code, resume } = {}) {
   else cleanup = playRound({ ...common, game: g, cfg, onEnd: end });
 }
 
-/** Expreso: varios jugadores en el mismo dispositivo. Solo suma puntos el dueño del perfil. */
+/** Sabelotodo: varios jugadores en el mismo dispositivo. Solo suma puntos el dueño del perfil. */
 function party(game) {
   cleanup?.(); cleanup = null; layer.replaceChildren(); playing = true;
   if (location.hash !== '#jugar') { current = 'jugar'; location.hash = 'jugar'; }
-  current = 'jugar'; document.body.dataset.s = 'jugar'; nav.hidden = true; scrollTo(0, 0); document.title = 'Expreso | playbit';
+  current = 'jugar'; document.body.dataset.s = 'jugar'; nav.hidden = true; scrollTo(0, 0); document.title = 'Sabelotodo | playbit';
   let over = false; // los logros esperan a que se deje el tablero, para no tapar la celebración
   const quit = () => { if (over) return go('niveles-board'); const s = sheet(`<div class="pad20 ask2"><h2>¿Salir de la partida?</h2><p>Queda guardada y podrás continuarla desde este turno.</p><button class="btn wide" data-do="stay">Seguir jugando</button><button class="btn ghost wide" data-do="leave">Salir</button></div>`, { stay: () => s.close(), leave: () => { s.close(); go('niveles-board'); } }, { label: 'Salir de la partida' }); };
   const end = r => { over = true; const out = record({ game: 'board', level: 1, ...r }); if (out.after > out.before) levelUp(out); out.achievements.forEach(celebrate); sync(); return num(r.points); };

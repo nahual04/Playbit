@@ -170,7 +170,7 @@ test('parejas: solo cuesta una oportunidad el fallo que se podía evitar', () =>
   }
 });
 
-test('Expreso: el tablero usa los 8 temas y las señales llevan a una pregunta', () => {
+test('Sabelotodo: el tablero usa los 8 temas y las señales llevan a una pregunta', () => {
   const track = B.makeTrack(); assert.equal(track.over.length, 3);
   for (const [, n] of Object.values(B.LENGTHS)) {
     const sq = B.makeSquares(n), at = B.places(track, n); assert.equal(sq.length, n + 2); assert.equal(at.length, n + 2);
@@ -179,15 +179,15 @@ test('Expreso: el tablero usa los 8 temas y las señales llevan a una pregunta',
     at.forEach((p, i) => { if (i) assert.ok(p.s > at[i - 1].s); if (i && i <= n) assert.ok(p.b - p.a > 1.6 && track.under.every(u => p.b <= u - 1.7 || p.a >= u + 1.7), 'ninguna casilla bajo un puente'); });
   }
 });
-test('Expreso: acertar conserva el avance, fallar lo devuelve, el 6 repite y la meta se gana respondiendo', () => {
-  const sq = B.makeSquares(24), G = B.makeGame([{ avatar: 'gato' }, { avatar: 'gato' }, { avatar: 'zorro' }], 'corta'), go = (d, ok) => { const m = B.move(G, sq, d); return B.close(G, m, d, ok); };
+test('Sabelotodo: acertar conserva el avance, fallar lo devuelve y la meta se gana respondiendo', () => {
+  const sq = B.makeSquares(24), G = B.makeGame([{ avatar: 'gato' }, { avatar: 'gato' }, { avatar: 'zorro' }], 'corta'), go = (d, ok) => { const m = B.move(G, sq, d); return B.close(G, m, ok); };
   assert.deepEqual(G.players.map(B.skin), ['avatar:gato', 'avatar:gato:1', 'avatar:zorro']);
   go(3, true); assert.equal(G.players[0].pos, 3); assert.equal(G.turn, 1); go(2, false); assert.equal(G.players[1].pos, 0); assert.equal(G.turn, 2);
-  assert.ok(go(6, true).again); assert.equal(G.turn, 2); go(1, false); assert.equal(G.players[2].pos, 6); assert.equal(G.round, 2);
+  go(6, true); assert.equal(G.turn, 0, 'sacar 6 no da otra tirada'); assert.equal(G.players[2].pos, 6); assert.equal(G.round, 2);
   G.players[0].pos = 0; const s = sq[4]; go(4, false); assert.equal(G.players[0].pos, 4 + s.n); // señal: mueve sin preguntar
   G.players[1].pos = 23; assert.ok(!go(6, false).won); assert.equal(G.players[1].pos, 23); G.turn = 1; assert.ok(go(6, true).won); assert.equal(G.turn, 1); assert.equal(B.standings(G)[0].pos, 25);
 });
-test('Expreso: preguntas válidas en cada tema y nivel, y no se repiten hasta agotarlas', () => {
+test('Sabelotodo: preguntas válidas en cada tema y nivel, y no se repiten hasta agotarlas', () => {
   assert.equal(INVENTOS.length, 36); assert.equal(new Set(INVENTOS.map(q => q.q)).size, 36);
   const r = c.rng('p'); for (const cat of Object.keys(B.THEMES)) for (const d of [1, 2, 3]) { const seen = []; for (let i = 0; i < 12; i++) { const q = B.question(cat, d, seen, r); assert.equal(new Set(q.options).size, 4); assert.ok(q.options.includes(q.answer)); assert.ok(!seen.includes(q.key)); seen.push(q.key); } }
 });
