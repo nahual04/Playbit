@@ -4,6 +4,8 @@
 // dibujo, palabra, plural, género, grupo, dificultad (1-3) y si sirve para contar
 const ROWS = `sol sol soles m cielo 1 c|casa casa casas f lugar 1 c|avatar:gato gato gatos m animal 1 c|flor flor flores f planta 1 c|luna luna lunas f cielo 1|pez pez peces m animal 1 c|rana rana ranas f animal 1 c|tren tren trenes m viaje 1 c
 taza taza tazas f cosa 1 c|vela vela velas f cosa 1 c|die dado dados m juego 1 c|miel miel mieles f comida 1|faro faro faros m lugar 1|mapa mapa mapas m cosa 1|nube nube nubes f cielo 1|lupa lupa lupas f cosa 1 c|bici bici bicis f viaje 1
+hoja hoja hojas f planta 1 c|muro muro muros m lugar 1|cup copa copas f juego 1 c|avatar:pan pan panes m comida 1 c|coche:jugador auto autos m viaje 1 c|bolt rayo rayos m cielo 1 c|cuadro cuadro cuadros m cosa 1|nota nota notas f juego 1|gota gota gotas f cielo 1
+flauta flauta flautas f juego 2|globe mundo mundos m cielo 2|trofeo:corona corona coronas f cosa 2|huella huella huellas f animal 2 c|trofeo:planeta planeta planetas m cielo 2|templo templo templos m lugar 2|antorcha antorcha antorchas f cosa 3|lagarto lagarto lagartos m animal 3
 arbol árbol árboles m planta 2 c|globo globo globos m juego 2 c|llave llave llaves f cosa 2 c|queso queso quesos m comida 2 c|barco barco barcos m viaje 2|libro libro libros m cosa 2|reloj reloj relojes m cosa 2 c|regalo regalo regalos m cosa 2 c
 helado helado helados m comida 2 c|avatar:robot robot robots m juego 2 c|avatar:zorro zorro zorros m animal 2 c|avatar:buho búho búhos m animal 2 c|huevo huevo huevos m comida 2|avion avión aviones m viaje 2|planta planta plantas f planta 2|balon balón balones m juego 2 c
 avatar:pulpo pulpo pulpos m animal 2 c|avatar:hongo hongo hongos m planta 2 c|pencil lápiz lápices m cosa 2 c|star estrella estrellas f cielo 2 c|hueso hueso huesos m cosa 2|pluma pluma plumas f cosa 2|avatar:dragon dragón dragones m animal 2|pajaro pájaro pájaros m animal 2 c|panda panda pandas m animal 2 c
@@ -15,6 +17,8 @@ const BY = Object.fromEntries(ITEMS.map(i => [i.key, i]));
 export const itemOf = key => BY[key];
 const the = i => `${i.g === 'f' ? 'la' : 'el'} ${i.word}`; // ninguna palabra femenina de la lista empieza por a tónica
 const LEN = 10;
+/** Primero lo que aún no ha salido y luego lo más antiguo. rec(id) da 0 si no se ha visto, o su puesto en el historial. */
+const fresh = () => 0, byAge = (l, rec) => l.map(i => [rec(i.key), i]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
 
 /** Números cercanos al correcto, sin negativos ni repetidos. */
 function nearby(r, n, k, steps = [1, -1, 2, -2, 3, -3]) {
@@ -42,10 +46,10 @@ export function countQuestions(r, level) {
 }
 
 /* ---------- sombras ---------- */
-const ALIKE = [['avatar:gato', 'avatar:zorro'], ['luna', 'queso'], ['avatar:dino', 'avatar:gato'], ['vela', 'faro'], ['pluma', 'pencil']]; // siluetas parecidas
+const ALIKE = [['avatar:gato', 'avatar:zorro'], ['luna', 'queso'], ['avatar:dino', 'avatar:gato'], ['vela', 'faro'], ['pluma', 'pencil'], ['trofeo:corona', 'castillo'], ['hoja', 'arbol'], ['globe', 'balon'], ['globe', 'sol'], ['globe', 'trofeo:planeta'], ['antorcha', 'vela'], ['antorcha', 'faro'], ['antorcha', 'helado'], ['flauta', 'pencil'], ['flauta', 'pluma'], ['gota', 'globo'], ['trofeo:planeta', 'balon']]; // siluetas parecidas
 const alike = (a, b) => ALIKE.some(p => p.includes(a) && p.includes(b));
-export function shadowQuestions(r, level) {
-  const k = level < 4 ? 3 : level < 7 ? 4 : 6, keys = r.shuffle(ITEMS);
+export function shadowQuestions(r, level, rec = fresh) {
+  const k = level < 4 ? 3 : level < 7 ? 4 : 6, keys = byAge(r.shuffle(ITEMS), rec);
   return keys.slice(0, LEN).map((it, i) => {
     const rest = r.shuffle(ITEMS.filter(o => o !== it && !alike(o.key, it.key)));
     // Al principio las otras opciones son de otros grupos; luego, del mismo
@@ -61,15 +65,15 @@ const FORMS = ['bola', 'cubo', 'cono', 'estrella', 'corazon', 'aro'], TINTS = ['
 const PATTERNS = [['AB'], ['AB', 'AAB'], ['ABC', 'AAB'], ['ABB', 'ABC'], ['AABB', 'ABC', 'ABCB'], ['ABBA', 'ABCB'], ['ABCD', 'ABBA'], ['AABC', 'ABCD'], ['ABCA', 'ABBC'], ['ABAC', 'ABCA', 'ABBC']];
 // pasos de las series de números, por nivel (desde el 4): suma fija, varias sumas alternas, o 'x2' para doblar
 const STEPS = { 4: [[1], [2]], 5: [[2], [5], [10]], 6: [[3], [5], [-1]], 7: [[10], [-2], [4]], 8: [[-3], [6], 'x2'], 9: [[2, 3], [-5], [7], 'x2'], 10: [[2, 5], [1, 2, 3, 4, 5, 6], [-7], [10, -1], 'x2'] };
-export function seriesQuestions(r, level) {
-  const seen = new Set();
+export function seriesQuestions(r, level, rec = fresh) {
+  const seen = new Set(); let tries = 0;
   return Array.from({ length: LEN }, (_, i) => {
     const diff = level < 4 ? 1 : level < 8 ? 2 : 3;
     for (;;) {
       let seq, options, type = level > 3 && i % 2 ? 'num' : 'forma';
       if (type === 'num') {
         const st = r.pick(STEPS[level]), down = st !== 'x2' && st.length === 1 && st[0] < 0;
-        seq = [st === 'x2' ? r.int(1, 5) : down ? r.int(-st[0] * 5 + 1, -st[0] * 5 + 40) : r.int(1, level < 7 ? 10 : 30)];
+        seq = [st === 'x2' ? r.int(1, 5) : down ? r.int(-st[0] * 5 + 1, -st[0] * 5 + 40) : r.int(1, level < 7 ? 20 : 40)];
         while (seq.length < (st.length > 1 && st !== 'x2' ? 6 : 5)) { const v = seq.at(-1); seq.push(st === 'x2' ? v * 2 : v + st[(seq.length - 1) % st.length]); }
       } else {
         const pat = r.pick(PATTERNS[level - 1]), u = [...new Set(pat)].length, f = r.shuffle(FORMS), c = r.shuffle(TINTS);
@@ -81,17 +85,17 @@ export function seriesQuestions(r, level) {
       }
       const at = level < 6 ? seq.length - 1 : r.int(Math.max(2, seq.length - 3), seq.length - 1), answer = String(seq[at]);
       options ||= nearby(r, seq[at], 4, seq[at] > 20 ? [1, -1, 2, -2, 10, -10, 5, -5] : undefined);
-      const id = seq.join() + at; if (seen.has(id)) continue; seen.add(id);
-      return { kind: 'series', mode: 'choice', type, diff, q: at === seq.length - 1 ? '¿Qué sigue?' : '¿Qué falta?', seq: seq.map(String), at, answer, options, told: type === 'num' ? 'Era el' : 'Era esta' };
+      const id = seq.join() + at; if (seen.has(id) || (rec(id) && tries++ < 200)) continue; seen.add(id);
+      return { kind: 'series', id, mode: 'choice', type, diff, q: at === seq.length - 1 ? '¿Qué sigue?' : '¿Qué falta?', seq: seq.map(String), at, answer, options, told: type === 'num' ? 'Era el' : 'Era esta' };
     }
   });
 }
 
 /* ---------- palabras ---------- */
 const VOW = 'AEIOU', SOUND = { B: 'VDP', V: 'BFD', S: 'ZCN', Z: 'SCN', C: 'SKQ', G: 'JCQ', J: 'GHF', L: 'RYN', R: 'LRN', LL: 'Y', M: 'NBP', N: 'MÑL', Ñ: 'NMY', H: 'JFG', D: 'TBP', T: 'DPF', P: 'BTM', F: 'JPV', K: 'CQG', Q: 'CKG', Y: 'LJI', X: 'SCJ' };
-export function wordQuestions(r, level) {
+export function wordQuestions(r, level, rec = fresh) {
   const kinds = level < 3 ? ['read', 'gap'] : level < 7 ? ['read', 'gap', 'spell'] : ['gap', 'spell'];
-  const lo = level < 6 ? 1 : 2, hi = level < 3 ? 1 : level < 6 ? 2 : 3, pool = r.shuffle(ITEMS.filter(i => i.tier >= (level > 8 ? 3 : lo) && i.tier <= hi));
+  const lo = level < 6 ? 1 : 2, hi = level < 3 ? 1 : level < 6 ? 2 : 3, pool = byAge(r.shuffle(ITEMS.filter(i => i.tier >= (level > 8 ? 3 : lo) && i.tier <= hi)), rec);
   const modes = r.shuffle(Array.from({ length: LEN }, (_, i) => kinds[i % kinds.length])), maxLen = level < 5 ? 5 : level < 8 ? 7 : 11;
   return modes.map(mode => {
     let j = mode === 'spell' ? pool.findIndex(i => i.word.length <= maxLen) : 0; if (j < 0) { j = 0; mode = 'gap'; }

@@ -109,14 +109,14 @@ export const hasLonger = code => { const mine = spoken.filter(s => s.c.code === 
 /** Reparte los tipos de pregunta en la ronda y los mezcla. */
 const deal = (r, kinds) => r.shuffle(Array.from({ length: ROUND_LEN }, (_, i) => kinds[i % kinds.length]));
 
-function flagQuestions(r, level) {
+function flagQuestions(r, level, rec) {
   const pool = COUNTRIES, modes = deal(r, ['choice', 'swipe', 'voice']);
   const used = new Set();
   return ladder(level).map((d, i) => {
     const mode = modes[i];
     const free = pool.filter(c => !used.has(c.code));
-    const near = Math.min(...free.map(c => Math.abs(c.tier - d)));
-    const c = r.pick(free.filter(c => Math.abs(c.tier - d) === near));
+    const near = Math.min(...free.map(c => Math.abs(c.tier - d))), same = free.filter(c => Math.abs(c.tier - d) === near);
+    const unseen = same.filter(c => !rec(c.code)), c = unseen.length ? r.pick(unseen) : same.reduce((a, b) => (rec(b.code) < rec(a.code) ? b : a));
     used.add(c.code);
     const others = COUNTRIES.filter(o => o.code !== c.code && !twins(o.code, c.code));
     const close = others.filter(o => o.region === c.region && (d === 3 || o.tier <= Math.max(d, c.tier)));
@@ -129,11 +129,11 @@ function flagQuestions(r, level) {
 }
 
 /* ---------- trivia ---------- */
-function triviaQuestions(r, level) {
+function triviaQuestions(r, level, rec) {
   const pool = r.shuffle(TRIVIA), last = { cat: '' };
   return ladder(level).map(d => {
-    // Del nivel pedido y, si se puede, de un tema distinto al anterior
-    const cost = q => Math.abs(q.diff - d) * 2 + (q.cat === last.cat);
+    // Del nivel pedido, sin repetir lo ya visto y, si se puede, de un tema distinto al anterior
+    const cost = q => Math.abs(q.diff - d) * 1e5 + rec(q.q) * 2 + (q.cat === last.cat);
     pool.sort((a, b) => cost(a) - cost(b));
     const q = pool.shift(); last.cat = q.cat;
     return { kind: 'trivia', mode: 'choice', diff: q.diff, cat: q.cat, pic: q.pic, q: q.q, answer: q.answer, options: r.shuffle(q.options) };
@@ -164,11 +164,11 @@ export function mathProblem(r, d, op) {
   }
   return { op, text, answer: ans };
 }
-function mathQuestions(r, level) {
-  const seen = new Set(), modes = deal(r, ['choice', 'write']), ops = deal(r, Object.keys(OPS));
+function mathQuestions(r, level, rec) {
+  let tries = 0; const seen = new Set(), modes = deal(r, ['choice', 'write']), ops = deal(r, Object.keys(OPS));
   return ladder(level).map((d, i) => {
     const mode = modes[i], op = ops[i];
-    let p; do p = mathProblem(r, d, op); while (seen.has(p.text));
+    let p; do p = mathProblem(r, d, op); while (seen.has(p.text) || (rec(p.text) && tries++ < 200));
     seen.add(p.text);
     const q = { kind: 'math', mode, diff: d, op: p.op, q: p.text, answer: String(p.answer) };
     if (mode === 'choice') {
@@ -181,9 +181,13 @@ function mathQuestions(r, level) {
   });
 }
 
-export function makeRound(game, cfg, seed) {
+/** Lo que identifica una pregunta, para no repetirla en las rondas siguientes. */
+export const questionId = q => q.code || q.key || q.id || (q.kind === 'count' ? '' : q.q);
+/** `seen` es el historial del jugador (lo último al final). En los retos no se pasa: los dos deben recibir lo mismo. */
+export function makeRound(game, cfg, seed, seen = []) {
+  const at = new Map(seen.map((id, i) => [id, i + 1])), rec = id => at.get(id) || 0;
   const r = rng(`${game}:${seed}`);
-  return { flags: flagQuestions, trivia: triviaQuestions, math: mathQuestions, count: countQuestions, shadow: shadowQuestions, series: seriesQuestions, words: wordQuestions }[game](r, cfgLevel(cfg));
+  return { flags: flagQuestions, trivia: triviaQuestions, math: mathQuestions, count: countQuestions, shadow: shadowQuestions, series: seriesQuestions, words: wordQuestions }[game](r, cfgLevel(cfg), rec);
 }
 
 export const memoryDeck = (cfg, seed) => makeMemory(cfg, rng(`memory:${seed}`));

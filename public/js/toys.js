@@ -1,5 +1,5 @@
 // Modelos 3D de los juegos infantiles: objetos, piezas para las series, tarjetas y medallas.
-import * as T from '../vendor/three.js';
+import * as T from '../vendor/three-2.js';
 import { kit, build, register, registerMedals, medal } from './models.js';
 import './pics.js';
 const { mesh, group, at, ball, cyl, cone, box, slab, chip, ring, INK, R, starPts, decal } = kit;

@@ -1,5 +1,5 @@
 // Volantazo: carrera sin fin en 3D. Tiene su propio lienzo WebGL, que se libera al salir.
-import * as T from '../vendor/three.js';
+import * as T from '../vendor/three-2.js';
 import { makeRoad, speedAt, LANES, GAS, FENCE, MAX, VIEW, lenOf, driveStars } from './road.js';
 import { vehicle, thing, block, CHUNK, KINDS } from './cars.js';
 import { heartsHtml } from './play.js';
@@ -14,7 +14,7 @@ export function playDrive({ el, seed, onScore, onEnd, onQuit }) {
   let gl; const road = makeRoad(seed);
   mount(el, `<section class="game g-drive"><canvas class="road" role="img" aria-label="Carretera de 4 carriles"></canvas><div class="flash" aria-hidden="true"></div>
     <header class="bar"><button class="round" data-do="quit" aria-label="Pausa y salir">${icon('x')}</button><span class="tag kmh"><b>0</b> km/h</span><i class="gapx"></i>${heartsHtml(LIVES)}<span class="tag pts"><b>0</b> pts</span></header>
-    <div class="pops" aria-live="polite"></div><p class="how">Desliza, toca a los lados o usa las flechas para cambiar de carril</p><b class="count" aria-live="assertive"></b></section>`, { quit: () => onQuit() });
+    <div class="pops" aria-live="polite"></div><p class="how">Arrastra el auto con el dedo, toca a los lados o usa las flechas</p><b class="count" aria-live="assertive"></b></section>`, { quit: () => onQuit() });
   const box = $('.game', el), cv = $('.road', el), pops = $('.pops', el);
   try { gl = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); } catch {
     $('.how', el).textContent = 'Este juego necesita gráficos 3D y tu navegador no los tiene activados.'; return () => {};
@@ -55,7 +55,7 @@ export function playDrive({ el, seed, onScore, onEnd, onQuit }) {
   }
 
   /* estado */
-  let s = 0, t = 0, lane = 2, x = LANES[2], vx = 0, points = 0, lives = LIVES, cans = 0, passed = 0, slow = 1, safe = 0, shake = 0, go = false, over = 0, dead = false, raf = 0, last = 0, ease = 1, gear = 0, moved = false;
+  let s = 0, t = 0, lane = 2, x = LANES[2], vx = 0, points = 0, lives = LIVES, cans = 0, passed = 0, slow = 1, safe = 0, shake = 0, go = false, over = 0, aimX = null, dead = false, raf = 0, last = 0, ease = 1, gear = 0, moved = false;
   const things = [], wrecks = [], timers = [], hum = motor();
   const later = (f, ms) => timers.push(setTimeout(() => !dead && f(), ms));
   const say = (text, cls, px = x, up = 0) => { // cartel que sube desde el coche
@@ -89,8 +89,8 @@ export function playDrive({ el, seed, onScore, onEnd, onQuit }) {
     if (over) { over += dt; slow = Math.max(0, slow - dt * 0.5); }
     const v = go ? speedAt(s) * slow * ease : 0, ds = v * dt; s += ds; ease = Math.min(1, ease + dt * 1.2); safe = Math.max(0, safe - dt);
     const g = Math.floor(speedAt(s) / 6); if (go && !over && g > gear) { if (gear) { say('¡Más rápido!', 'fast', 0, '24%'); sound('go'); } gear = g; }
-    /* volante: muelle hacia el carril elegido */
-    const k = 1 - Math.exp(-dt * 13), x1 = mix(x, LANES[lane], over ? 0 : k); vx = mix(vx, (x1 - x) / Math.max(dt, 0.001), 0.4); x = x1;
+    /* volante: muelle hacia el dedo o hacia el carril elegido */
+    const k = 1 - Math.exp(-dt * (aimX === null ? 13 : 24)), x1 = mix(x, aimX ?? LANES[lane], over ? 0 : k); vx = mix(vx, (x1 - x) / Math.max(dt, 0.001), 0.4); x = x1;
     me.position.set(x, over ? Math.max(0, 7 * over - 11 * over * over) : 0, 0); me.rotation.set(over ? -over * 1.4 * (over < 0.7 ? 1 : 0.7 / over) : 0, -vx * 0.014 + (over ? Math.min(over, 0.9) * 2.2 : 0), -vx * 0.006);
     me.visible = over ? over < 0.3 || over > 0.3 : !(safe > 0 && !calm() && Math.floor(safe * 9) % 2);
     blocks.forEach((b, i) => { const L = ROWS * CHUNK; b.position.z = 30 + s % L - i * CHUNK; if (b.position.z > CHUNK + 26) b.position.z -= L; });
@@ -127,16 +127,27 @@ export function playDrive({ el, seed, onScore, onEnd, onQuit }) {
   }
   function frame(now) {
     if (dead) return; raf = requestAnimationFrame(frame); const ms = now - last; last = now;
-    if (paused()) { ease = 0; hum.set(-1); return; }
+    if (paused()) { ease = 0; letGo(); hum.set(-1); return; }
     tune(ms); let dt = Math.min(0.1, ms / 1000); while (dt > 0) { step(Math.min(dt, 0.034)); dt -= 0.034; } gl.render(scene, cam);
   }
 
-  /* mandos: deslizar (un carril cada 46 px), tocar a un lado o teclado */
-  let px = null, slid = false;
-  cv.onpointerdown = e => { if (e.button) return; px = e.clientX; slid = false; cv.setPointerCapture(e.pointerId); };
-  cv.onpointermove = e => { if (px === null) return; const d = e.clientX - px; if (Math.abs(d) >= 46 || (!slid && Math.abs(d) >= 26)) { steer(Math.sign(d)); px = e.clientX; slid = true; } };
-  cv.onpointerup = e => { if (px !== null && !slid) steer(e.clientX - cv.getBoundingClientRect().left < cv.clientWidth / 2 ? -1 : 1); px = null; };
-  cv.onpointercancel = () => { px = null; };
+  /* mandos: el auto sigue al dedo y al soltar se centra en el carril más cercano; un toque rápido cambia un carril */
+  let hold = null; const nearest = v => LANES.reduce((b, l, i) => (Math.abs(l - v) < Math.abs(LANES[b] - v) ? i : b), 0);
+  const letGo = () => { hold = null; aimX = null; };
+  cv.onpointerdown = e => { if (e.button || hold) return; hold = { id: e.pointerId, px: e.clientX, from: e.clientX, x0: x, lane, t: e.timeStamp, slid: false }; try { cv.setPointerCapture(e.pointerId); } catch { /* sin captura */ } };
+  cv.onpointermove = e => {
+    if (hold?.id !== e.pointerId || !go || over || paused()) return; const d = e.clientX - hold.px;
+    if (!hold.slid) { if (Math.abs(d) < 7) return; hold.slid = true; hold.px = e.clientX; hold.x0 = x; if (!moved) { moved = true; $('.how', el).classList.add('out'); } return; }
+    const unit = H / (2 * cam.position.length() * Math.tan((cam.fov * Math.PI) / 360)), want = hold.x0 + d / unit; // píxeles por metro a la altura del auto
+    aimX = Math.max(LANES[0], Math.min(LANES[3], want)); if (aimX !== want) { hold.px = e.clientX; hold.x0 = aimX; } // en el borde, volver responde al momento
+    const n = nearest(aimX); if (n !== lane) { lane = n; sound('whoosh'); }
+  };
+  cv.onpointerup = e => {
+    if (hold?.id !== e.pointerId) return; const h = hold, d = e.clientX - h.from; letGo();
+    if (!h.slid) steer(e.clientX - cv.getBoundingClientRect().left < cv.clientWidth / 2 ? -1 : 1);
+    else if (lane === h.lane && Math.abs(d) >= 20 && e.timeStamp - h.t < 300) steer(Math.sign(d));
+  };
+  cv.onpointercancel = letGo;
   const key = e => { if (paused()) return; const d = { ArrowLeft: -1, a: -1, A: -1, ArrowRight: 1, d: 1, D: 1 }[e.key]; if (d) { e.preventDefault(); if (!e.repeat) steer(d); } else if (e.key === 'Escape' || e.key === 'p') { e.stopPropagation(); onQuit(); } };
   const hide = () => { if (document.hidden && go && !over && !$('#layer').childElementCount) onQuit(); };
   document.addEventListener('keydown', key); document.addEventListener('visibilitychange', hide);

@@ -29,8 +29,7 @@ const GAMES = {
   words: { name: 'Palabras', card: 'card-words', cap: 'Lee y ordena letras' },
   drive: { name: 'Volantazo', card: 'card-drive', cap: 'Esquiva y acelera' },
 };
-const KIDS = ['memory', 'count', 'shadow', 'series', 'words']; // pensados para 5 a 10 años
-const DECKS = { all: ['math', 'flags', 'drive', 'trivia', 'sudoku', ...KIDS, 'versus'], kids: KIDS };
+const ORDER = ['math', 'flags', 'drive', 'trivia', 'sudoku', 'memory', 'count', 'shadow', 'series', 'words', 'versus'];
 const WHOLE = { sudoku: 'sudoku', memory: 'memory', drive: 'gas' }; // juegos de una sola partida entera, sin preguntas: contador de completados
 const shade = g => (LIGHT.has(g) ? ' k-light' : '');
 const ENDLESS = 'drive'; // sin niveles: dura lo que aguantes
@@ -62,10 +61,12 @@ let playing = false; setBlocked(() => playing); // nada interrumpe una partida
 /* ---------- navegación ---------- */
 const TABS = [['inicio', 'house', 'Inicio'], ['retos', 'sword', 'Retos'], ['ranking', 'ranking', 'Ranking'], ['perfil', 'user', 'Perfil']];
 nav.innerHTML = TABS.map(([h, i, t]) => `<a href="#${h}">${icon(i)}<span>${t}</span></a>`).join('');
+let stale = false; // se instaló una versión nueva mientras la app estaba abierta
 const go = h => { if (location.hash.slice(1) === h) route(); else location.hash = h; };
 function route() {
   const h = decodeURIComponent(location.hash.slice(1)) || 'inicio', m = h.match(/^reto-([a-z0-9]{6})$/i);
   if (h === 'jugar' && current === 'jugar') return;
+  if (stale) return location.reload(); // hay versión nueva: se carga entera antes de seguir
   cleanup?.(); cleanup = null; layer.replaceChildren(); playing = false; dropParty(); hush();
   const lv = GAMES[h.match(/^niveles-([a-z]+)$/)?.[1]] && h.slice(8);
   const s = m ? 'reto' : lv ? 'niveles' : ['retos', 'ranking', 'perfil', 'estadisticas', 'logros'].includes(h) ? h : 'inicio';
@@ -79,9 +80,8 @@ addEventListener('hashchange', route);
 
 /* ---------- inicio ---------- */
 const FLOATS = [['pencil', 'c', 0.95], ['die', 'd', 0.72], ['gem', 'e', 0.9], ['pad', 'f', 0.95]];
-let homeAt = 1, group = 'all', shown = null; // puntos que ya se animaron en el marcador
+let homeAt = 1, shown = null; // puntos que ya se animaron en el marcador
 function home() {
-  const ORDER = DECKS[group];
   const L = levelInfo(state.points), h = new Date().getHours(), today = state.days[dayKey()] || 0;
   mount(view, `<section class="home${state.points > 999 ? ' wide' : ''}">
     ${FLOATS.map(([m, c, z]) => canvas(m, { zoom: z, sway: 0.5, rot: m === 'pencil' ? [0.1, -0.3, -0.5] : m === 'die' ? [0.5, -0.6, 0.15] : [0.2, -0.3, 0.1] }, 'float f-' + c)).join('')}
@@ -89,9 +89,8 @@ function home() {
       <a class="ico bell" href="#retos" aria-label="Retos pendientes">${icon('bell')}</a><a class="lvl" href="#perfil" aria-label="Nivel ${L.level}" style="--p:${L.pct}"><b>${L.level}</b></a></header>
     <div class="score"><p>Tus puntos</p><h1 class="${state.points > 99999 ? 'long' : ''}">${num(state.points)}</h1><p><b>+${num(today)}</b> hoy, faltan <b>${num(L.to - state.points)}</b> para el nivel ${L.level + 1}</p></div>
     <div class="decks"><button class="round go-l" data-do="turn" data-v="-1" aria-label="Juego anterior">${icon('arrow-left')}</button><div class="deck" tabindex="0" role="group" aria-label="Juegos">${ORDER.map((g, i) => { const G = GAMES[g] || { name: 'Versus', card: 'card-versus', cap: 'Reta a tus amigos' }; return `<div class="slot" style="--i:${i}"><button class="card k-${g}" data-do="card" data-v="${i}" aria-label="${g === 'versus' ? 'Retar a otro jugador' : 'Jugar a ' + G.name}"><span class="face3"><b>${G.name}</b>${canvas(G.card, { zoom: g === 'versus' ? 1.12 : g === 'sudoku' ? 0.98 : g === 'flags' ? 1.2 : 1.08, sway: 0.28, bob: 0.06 })}</span><em>${G.cap}</em></button></div>`; }).join('')}</div>
-<button class="round go-r" data-do="turn" data-v="1" aria-label="Juego siguiente">${icon('arrow-right')}</button></div>
-    <div class="ages" role="group" aria-label="Qué juegos ver"><button data-do="group" data-v="all" aria-pressed="${group === 'all'}">Todos</button><button data-do="group" data-v="kids" aria-pressed="${group === 'kids'}">De 5 a 10 años</button></div></section>`,
-  { card: (v, b) => { homeAt = +v; b.classList.add('go'); sound('go'); setTimeout(() => start(ORDER[v]), calm() ? 0 : 200); }, turn: v => slide(homeAt + +v), group: v => { if (v !== group) { group = v; homeAt = 1; cleanup(); home(); $(`.ages [data-v=${v}]`, view).focus({ preventScroll: true }); } } });
+<button class="round go-r" data-do="turn" data-v="1" aria-label="Juego siguiente">${icon('arrow-right')}</button></div></section>`,
+  { card: (v, b) => { homeAt = +v; b.classList.add('go'); sound('go'); setTimeout(() => start(ORDER[v]), calm() ? 0 : 200); }, turn: v => slide(homeAt + +v) });
   countUp($('.score h1', view), state.points, { from: shown ?? Math.max(0, state.points - 200), fmt: num }); shown = state.points;
   const deck = $('.deck', view), slots = $$('.slot', deck), cards = slots.map(s => s.firstElementChild);
   const slide = (i, smooth = true) => { i = Math.max(0, Math.min(ORDER.length - 1, i)); deck.scrollTo({ left: slots[i].offsetLeft + slots[i].offsetWidth / 2 - deck.clientWidth / 2, behavior: smooth && !calm() ? 'smooth' : 'instant' }); };
@@ -117,7 +116,7 @@ function garage() {
     <div class="show">${canvas('coche:jugador', { zoom: 1.25, sway: 0.7, rot: [0.42, 0.75, 0] })}</div>
     <ul class="signs">${item('gasolina', `+${GAS} puntos`, 'Recoge gasolina')}${item('barricada', `−${FENCE} puntos`, 'Evita barricadas')}${item('coche:sedan', '−1 corazón', 'No choques')}</ul>
     <button class="btn wide" data-do="play">${icon('play')}Arrancar</button>
-    <p class="rule"><span>${icon('hand-swipe-right')}Desliza o toca a los lados</span><span>${icon('keyboard')}Flechas o A y D</span></p></section>`, { play: () => { sound('go'); play(ENDLESS, { level: 1 }); } });
+    <p class="rule"><span>${icon('hand-swipe-right')}Arrastra el auto con el dedo</span><span>${icon('keyboard')}Flechas o A y D</span></p></section>`, { play: () => { sound('go'); play(ENDLESS, { level: 1 }); } });
 }
 function levels(g) {
   if (g === ENDLESS) return garage();
@@ -154,10 +153,16 @@ function play(g, cfg, { seed = newSeed(), code, resume } = {}) {
     const l = sudokuLevel(cfg.level);
     cleanup = playSudoku({ ...common, cfg: l, seed: resume?.seed || seed, resume: resume?.s, onSave: code ? null : s => { state.sudokuSave = { level: cfg.level, seed: resume?.seed || seed, s }; save(); }, onEnd: end });
   } else if (g === 'memory') cleanup = playMemory({ ...common, cfg: memoryLevel(cfgLevel(cfg)), onEnd: end });
-  else if (g === ENDLESS) cleanup = playDrive({ ...common, onEnd: end });
+  else if (g === ENDLESS) { try { cleanup = playDrive({ ...common, onEnd: end }); } catch (e) { console.error(e); if (code) { delete state.vs[code]; save(); } broken(exit); } }
   else cleanup = playRound({ ...common, game: g, cfg, onEnd: end });
 }
 
+/** Si una partida no puede empezar (por ejemplo, con archivos de dos versiones mezclados), se descarga la app de nuevo. */
+function broken(exit) {
+  playing = false;
+  mount(view, `<section class="page"><div class="empty">${img('avatar:robot', 256)}<h2>El juego no pudo empezar</h2><p>Actualiza la app para descargar la última versión. No perderás tu progreso.</p><button class="btn" data-do="fix">Actualizar</button><button class="btn ghost dark" data-do="back">Volver</button></div></section>`,
+    { back: () => go(exit), fix: async () => { try { for (const k of await caches.keys()) await caches.delete(k); for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch { /* sin caché */ } history.replaceState(null, '', '#' + exit); location.reload(); } });
+}
 const progress = (p, cls = '') => { const L = levelInfo(p); return `<div class="xp ${cls}">${img('nivel:' + L.level, 160)}<div class="rail"><i style="width:${Math.max(4, L.pct * 100)}%"></i><span>${num(L.into)} / ${num(L.need)}</span></div>${img('nivel:' + (L.level + 1), 160)}</div>`; };
 function finish(g, cfg, r, out, code) {
   cleanup?.(); cleanup = null; if (code) { state.vs[code] = { score: r.points, correct: r.correct, total: r.total, ms: r.ms }; save(); }
@@ -192,6 +197,9 @@ const retry = async () => { net = await connect(); if (net.kind !== 'local') syn
 const skeleton = n => `<div class="skel" aria-label="Cargando">${'<i></i>'.repeat(n)}</div>`;
 const failed = e => `<div class="empty">${img('avatar:robot', 256)}<h2>No se pudo cargar</h2><p>${esc(e.message)}</p><button class="btn" data-do="retry">Reintentar</button></div>`;
 
+/** Lugar de cada jugador según sus puntos (a igualdad, el más rápido); los empates comparten lugar. */
+const places = rs => rs.filter(r => r.score !== undefined).sort((a, b) => compareResults(b, a)).map((r, _, l) => ({ ...r, place: 1 + l.filter(o => compareResults(o, r) > 0).length }));
+const medalOf = n => `<i class="pos n${Math.min(n, 4)}">${n}.º</i>`;
 function status(c) {
   const mine = c.results.find(r => r.id === net.id), rivals = c.results.filter(r => r.id !== net.id);
   if (!mine) return ['Te toca', 'turn']; if (!rivals.length) return ['Esperando', 'wait'];
@@ -207,7 +215,7 @@ async function duels() {
   page(skeleton(3)); bind();
   try { await sync(); inbox = await net.mine(); } catch (e) { if (current === 'retos') { page(failed(e)); bind(); } return; }
   if (current !== 'retos') return;
-  const row = c => { const [t, k] = status(c), rival = c.from.id === net.id ? c.results.find(r => r.id !== net.id) : c.from; return `<li><button data-do="open" data-v="${c.code}"><span class="th k-${c.game}">${img(GAMES[c.game]?.card || 'bolt', 160)}</span><span><b>${rival ? esc(rival.name) : 'Reto ' + esc(c.code)}</b><small>${esc(describe(c.game, c.cfg))}</small></span><em class="${k}">${t}</em></button></li>`; };
+  const row = c => { const [t, k] = status(c), ps = places(c.results), me = ps.find(r => r.id === net.id), pl = me && ps.length > 1 ? `${me.place}.º de ${ps.length}` : '', rival = c.from.id === net.id ? c.results.find(r => r.id !== net.id) : c.from; return `<li><button data-do="open" data-v="${c.code}"><span class="th k-${c.game}">${img(GAMES[c.game]?.card || 'bolt', 160)}</span><span><b>${rival ? esc(rival.name) : 'Reto ' + esc(c.code)}</b><small>${esc(describe(c.game, c.cfg))}${pl ? `, ${pl}` : ''}</small></span><em class="${k}">${t}</em></button></li>`; };
   const box = $('.body', view), hold = document.createElement('div');
   mount(hold, inbox.length ? `<ul class="list">${[...inbox].sort((a, b) => myTurn(b) - myTurn(a)).map(row).join('')}</ul>` : `<div class="empty">${img('card-versus', 320)}<h2>Aún no tienes retos</h2><p>Elige un juego y un nivel, manda el enlace y jugad las mismas preguntas. Quien gane se lleva ${VERSUS_BONUS} puntos extra.</p></div>`);
   $('.skel', box)?.replaceWith(hold); refreshInbox();
@@ -244,13 +252,14 @@ async function duel(code) {
   } catch (e) { if (still()) page(`<div class="body">${failed(e)}</div>`); return; }
   if (!still()) return;
   const mine = c.results.find(r => r.id === net.id), rivals = c.results.filter(r => r.id !== net.id), owner = c.from.id === net.id;
-  const other = owner ? rivals[0] : c.from, [st, k] = status(c);
-  const side = (p, r) => `<div class="side">${p ? canvas('avatar:' + p.avatar, { sway: 0.5 }) : `<span class="who0">?</span>`}<b>${p ? esc(p.name) : 'Tu rival'}</b><strong>${r?.score !== undefined ? num(r.score) : r ? 'Ya jugó' : p ? 'Por jugar' : 'Invítalo'}</strong>${r?.score !== undefined ? `<small>${c.game === ENDLESS ? 'Aguantó' : c.game === 'sudoku' ? (r.correct ? 'Resuelto' : 'Sin resolver') : `${r.correct} de ${r.total}`} en ${clock(r.ms)}</small>` : ''}</div>`;
+  const table = places(c.results), placeOf = r => table.length > 1 && table.find(x => x.id === r?.id)?.place;
+  const best = mine && table.find(r => r.id !== net.id), other = best || (owner ? rivals[0] : c.from), [, k] = status(c);
+  const side = (p, r) => `<div class="side">${p ? canvas('avatar:' + p.avatar, { sway: 0.5 }) : `<span class="who0">?</span>`}${placeOf(r) ? medalOf(placeOf(r)) : ''}<b>${p ? esc(p.name) : 'Tu rival'}</b><strong>${r?.score !== undefined ? num(r.score) : r ? 'Ya jugó' : p ? 'Por jugar' : 'Invítalo'}</strong>${r?.score !== undefined ? `<small>${c.game === ENDLESS ? 'Aguantó' : c.game === 'sudoku' ? (r.correct ? 'Resuelto' : 'Sin resolver') : `${r.correct} de ${r.total}`} en ${clock(r.ms)}</small>` : ''}</div>`;
   const head = mine ? (rivals.length ? { win: `¡Ganaste! +${VERSUS_BONUS}`, loss: 'Esta vez ganó tu rival', wait: 'Empate' }[k] : 'Esperando a tu rival') : owner ? 'Te toca jugar' : `${esc(c.from.name)} te reta`;
   page(`<div class="vs k-${c.game}"><p class="what">${esc(describe(c.game, c.cfg))}</p><div class="sides">${side({ avatar: state.avatar, name: state.name }, mine)}<i class="bolt">${icon('lightning')}</i>${side(other, c.results.find(r => r.id === other?.id))}</div><h2>${head}</h2>
     ${mine ? (rivals.length ? `<button class="btn white" data-do="rematch">Pedir revancha</button>` : '') : `<button class="btn white" data-do="play">Jugar mi turno</button>`}</div>
-    <div class="body">${!rivals.length || owner ? `<div class="invite"><h2>${rivals.length ? 'Invita a alguien más' : 'Invita con este enlace'}</h2><p>Jugaréis exactamente las mismas preguntas. También sirve el código en la sección Retos.</p><output>${esc(code)}</output><div class="two">${navigator.share && !inClaude ? `<button class="btn" data-do="share">${icon('share-network')}Compartir</button>` : ''}<button class="btn dark" data-do="copy">${icon('copy')}Copiar enlace</button></div></div>` : ''}
-    ${mine && c.results.length > 2 ? `<h2 class="t">Clasificación</h2><ol class="table">${c.results.map(r => `<li class="${r.id === net.id ? 'me' : ''}">${img('avatar:' + r.avatar, 96)}<b>${esc(r.name)}</b><span>${num(r.score)} en ${clock(r.ms)}</span></li>`).join('')}</ol>` : ''}</div>`);
+    <div class="body">${table.length > 1 ? `<section class="places"><h2 class="t">Posiciones</h2><ol class="table">${table.map(r => `<li class="${r.id === net.id ? 'me' : ''}">${medalOf(r.place)}${img('avatar:' + r.avatar, 96)}<span><b>${esc(r.name)}</b><small>${clock(r.ms)}</small></span><strong>${num(r.score)}</strong></li>`).join('')}</ol></section>` : ''}${!rivals.length || owner ? `<div class="invite"><h2>${rivals.length ? 'Invita a alguien más' : 'Invita con este enlace'}</h2><p>Jugaréis exactamente las mismas preguntas. También sirve el código en la sección Retos.</p><output>${esc(code)}</output><div class="two">${navigator.share && !inClaude ? `<button class="btn" data-do="share">${icon('share-network')}Compartir</button>` : ''}<button class="btn dark" data-do="copy">${icon('copy')}Copiar enlace</button></div></div>` : ''}
+    </div>`);
   inbox = [c, ...inbox.filter(x => x.code !== code)];
   for (const d of settle([c], net.id)) if (d.won) { sound('win'); burst($('.vs', view)); if (d.up.after > d.up.before) levelUp(d.up); checkAchievements().forEach(celebrate); sync(); }
   if (!rivals.length && mine) { const t = setInterval(async () => { try { const n = await net.get(code); if (still() && n.results.length > 1) { clearInterval(t); duel(code); } } catch { /* se reintenta */ } }, 15000); cleanup = () => clearInterval(t); }
@@ -353,4 +362,7 @@ connect().then(async n => {
   if (['ranking', 'retos', 'reto'].includes(current)) route();
   if (net.kind !== 'local') { if (state.queue.length || net.kind === 'artifact') await sync(); refreshInbox(); }
 });
-if ('serviceWorker' in navigator && !inClaude && isSecureContext) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+if ('serviceWorker' in navigator && !inClaude && isSecureContext) {
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { stale = true; if (!playing && !layer.childElementCount && !$('.party')) location.reload(); });
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}

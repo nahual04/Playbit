@@ -26,6 +26,12 @@ export const state = merge(fresh(), upgrade(saved) || {});
 export function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* sin almacenamiento */ } }
 export function adopt(remote) { if (remote && remote.points > state.points) { const q = state.queue; Object.assign(state, merge(fresh(), upgrade(remote))); state.queue = q; save(); return true; } return false; }
 
+/* Preguntas ya vistas en este dispositivo, para no repetirlas en las rondas siguientes */
+const SEEN = 'playbit:vistas'; let seen = {};
+try { seen = JSON.parse(localStorage.getItem(SEEN)) || {}; } catch { /* sin almacenamiento */ }
+export const seenIn = g => seen[g] || [];
+export function markSeen(g, ids) { const s = new Set(ids); seen[g] = [...seenIn(g).filter(x => !s.has(x)), ...s].slice(-500); try { localStorage.setItem(SEEN, JSON.stringify(seen)); } catch { /* sin almacenamiento */ } }
+
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export function dayStreak() {
   let n = 0; const d = new Date();

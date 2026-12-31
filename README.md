@@ -26,13 +26,14 @@ Para probarlo en tu equipo: `npm install`, y después `npm run dev:cloudflare` o
 **GitHub Pages (solo juego en solitario, sin ranking ni retos).** Settings > Pages > Source > Deploy from a branch, rama `main`, carpeta `/ (root)`. El `index.html` de la raíz lleva a `public/`.
 
 `api.js` contiene la API y las tablas, comunes a Node y Cloudflare. Las tablas nuevas se añaden a `SCHEMA`; en una base de D1 ya creada hay que aplicarlas a mano (`npx wrangler d1 execute`).
-Al cambiar archivos de `vendor`, `flags`, `fonts` o `icons`, sube la versión `V` de `public/sw.js`.
+Al cambiar archivos de `flags`, `fonts` o `icons`, sube la versión `V` de `public/sw.js`. Si cambia `vendor/three-N.js`, dale además un número nuevo: quien ya tiene la app guardada recibiría el viejo.
 
 ## Dónde está cada cosa (`public/js`)
 
 - `core.js` puntos, niveles, generadores de preguntas y sudoku (sin interfaz, con pruebas)
 - `trivia.js` preguntas: añade filas `[dificultad, imagen, pregunta, correcta, 3 incorrectas]`
 - `kids.js` juegos infantiles: dibujos con su palabra (`ROWS`) y generadores de preguntas; `toys.js` sus modelos 3D
+- `trivia.js` y `trivia-mas.js` 360 preguntas de trivia, 120 por dificultad
 - `road.js` carretera de Volantazo con semilla (sin interfaz, con pruebas); `cars.js` coches, objetos y ciudad en 3D; `drive.js` la partida
 - `pics.js` ilustraciones low poly de las preguntas (la imagen no debe delatar la respuesta)
 - `models.js` modelos 3D, avatares y trofeos (con su nivel); `stage.js` los dibuja
@@ -46,6 +47,7 @@ Al cambiar archivos de `vendor`, `flags`, `fonts` o `icons`, sube la versión `V
 - Hay 3 oportunidades y tiempo límite por pregunta (en sudoku, por tablero). Al agotar las oportunidades se pasa al resultado; se conservan los puntos ganados, pero el nivel no se completa.
 - Las rondas mezclan los tipos de pregunta: banderas (deslizar, opciones, voz), mates (elegir, escribir, las 4 operaciones), trivia (todos los temas).
 - Los juegos infantiles leen la pregunta en voz alta (si el sonido está activado) y tienen un botón para repetirla. Parejas no tiene oportunidades: solo tiempo, y resta puntos a partir de cierto número de fallos.
+- Las rondas en solitario no repiten preguntas hasta agotar las del nivel (el historial se guarda en el dispositivo). En los retos, todos reciben las mismas, y el reto muestra el lugar de cada jugador según sus puntos.
 - Volantazo: 4 carriles (2 de ida y 2 de vuelta), 3 corazones y sin final. Cada fila de obstáculos deja al menos un carril libre y la velocidad sube con la distancia. En un reto, los dos recorren la misma carretera.
 - Voz: vale el nombre del país dentro de una frase y se toleran errores de escucha parecidos (b/v, s/z, h...). El silencio o el ruido no gastan intento; dos países equivocados, sí. Usa el reconocimiento del navegador (Chrome, Edge y Safari); si no existe o no hay permiso, se escribe.
 - Puntos por acierto: 10 en el nivel 1 y 5 más por nivel. Verdadero o falso × 0,6; escribir × 1,4; voz × 1,6.

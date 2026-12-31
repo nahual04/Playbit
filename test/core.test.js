@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import * as c from '../public/js/core.js';
 import { TRIVIA } from '../public/js/trivia.js';
 import { ITEMS, memoryLevel, memoryScore, memoryStars } from '../public/js/kids.js';
@@ -42,9 +43,19 @@ test('el resultado de cada operación es correcto y entero', () => {
   }
 });
 test('trivia bien formada', () => {
-  assert.equal(TRIVIA.length, 108);
+  assert.equal(TRIVIA.length, 360); for (const d of [1, 2, 3]) assert.equal(TRIVIA.filter(q => q.diff === d).length, 120);
   assert.equal(new Set(TRIVIA.map(q => q.q)).size, TRIVIA.length);
   for (const q of TRIVIA) assert.equal(new Set(q.options).size, 4, q.q);
+});
+test('las rondas no repiten preguntas hasta agotar las del nivel', () => {
+  for (const [g, rounds] of [['trivia', 12], ['flags', 4], ['shadow', 6], ['words', 2], ['math', 12], ['series', 4]]) for (const level of [1, 4]) {
+    const seen = []; for (let s = 0; s < rounds; s++) { const ids = c.makeRound(g, { level }, 'r' + s, seen).map(c.questionId); if (level === 1 || g !== 'flags') for (const id of ids) assert.ok(id && !seen.includes(id), `${g} nivel ${level}, ronda ${s + 1}: ${id}`); seen.push(...ids); }
+  }
+});
+test('la versión instalada guarda todos los archivos de la app', () => {
+  const sw = readFileSync('public/sw.js', 'utf8');
+  for (const f of readdirSync('public/js')) assert.ok(sw.includes(`'${f.slice(0, -3)}'`), f);
+  for (const f of readdirSync('public/vendor')) assert.ok(sw.includes(`'vendor/${f}'`), f);
 });
 test('voz: reconoce cada país por su nombre y no confunde parecidos', () => {
   for (const k of COUNTRIES) assert.ok(c.saidCountry([k.name], k.code), k.name);

@@ -1,5 +1,5 @@
 // Modelos de Volantazo: coches, objetos del camino y tramos de ciudad. Miran hacia -z, que es hacia donde se avanza.
-import * as T from '../vendor/three.js';
+import * as T from '../vendor/three-2.js';
 import { kit, build, register, registerMedals, medal } from './models.js';
 import { rng } from './core.js';
 const { mesh, group, at, ball, cyl, cone, box, slab, chip, INK, R } = kit;

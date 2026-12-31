@@ -16,7 +16,7 @@ await build({
       BufferGeometry, InstancedMesh, Object3D, Fog, PCFSoftShadowMap, RepeatWrapping } from 'three';`,
     resolveDir: '.',
   },
-  bundle: true, minify: true, format: 'esm', legalComments: 'inline', outfile: 'public/vendor/three.js',
+  bundle: true, minify: true, format: 'esm', legalComments: 'inline', outfile: 'public/vendor/three-2.js',
 });
 
 copyFileSync(nm + '@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2', 'public/fonts/figtree.woff2');

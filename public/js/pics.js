@@ -1,5 +1,5 @@
 // Ilustraciones low poly que acompañan a las preguntas. Ninguna debe delatar la respuesta.
-import * as T from '../vendor/three.js';
+import * as T from '../vendor/three-2.js';
 import { kit, register } from './models.js';
 const { mesh, group, at, ball, cyl, cone, box, slab, chip, ring, op, INK, R, eyes, dots, smile, starPts } = kit;
 

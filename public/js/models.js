@@ -1,5 +1,5 @@
 // Modelos low poly hechos por código. Cada función devuelve un THREE.Group; stage.js lo centra y escala.
-import * as T from '../vendor/three.js';
+import * as T from '../vendor/three-2.js';
 
 const mats = new Map();
 const mat = (color, o = {}) => {

@@ -1,4 +1,5 @@
 // [dificultad 1-3, imagen (pics.js; que no delate la respuesta), pregunta, respuesta correcta, incorrecta, incorrecta, incorrecta]
+import { MORE } from './trivia-mas.js';
 const Q = {
   ciencia: [
     [1, 'sistema', '¿Cuál es el planeta más grande del sistema solar?', 'Júpiter', 'Saturno', 'Neptuno', 'La Tierra'],
@@ -122,4 +123,4 @@ const Q = {
   ],
 };
 export const TRIVIA_CATS = { ciencia: 'Ciencia', historia: 'Historia', geografia: 'Geografía', arte: 'Arte y cultura', deporte: 'Deporte', naturaleza: 'Naturaleza' };
-export const TRIVIA = Object.entries(Q).flatMap(([cat, rows]) => rows.map(([diff, pic, q, ...options]) => ({ cat, diff, pic, q, answer: options[0], options })));
+export const TRIVIA = Object.entries(Q).flatMap(([cat, rows]) => [...rows, ...MORE[cat].split('\n').map(l => l.split('|')).map(([d, ...x]) => [+d, ...x])].map(([diff, pic, q, ...options]) => ({ cat, diff, pic, q, answer: options[0], options })));

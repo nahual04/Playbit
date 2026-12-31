@@ -1,6 +1,6 @@
 // Pantalla de inicio: el personaje del jugador en una isla flotante. El cielo y el título ya vienen en index.html
 // para que se vean al instante; aquí se añade la isla 3D y se cierra al terminar.
-import * as T from '../vendor/three.js';
+import * as T from '../vendor/three-2.js';
 import { kit, build, register } from './models.js';
 import { live, paint } from './stage.js';
 import { $, calm, wait } from './ui.js';

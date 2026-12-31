@@ -1,6 +1,7 @@
 // Pantallas de juego: ronda de 10 preguntas y sudoku.
 // Ambas reciben { el, cfg, seed, onScore, onEnd, onQuit } y devuelven una función de limpieza.
-import { makeRound, pointsFor, saidCountry, makeSudoku, SIZES, sudokuScore, LIVES, cfgLevel, secondsFor, starsFor, heardCountries, hasLonger, memoryDeck } from './core.js';
+import { makeRound, pointsFor, saidCountry, makeSudoku, SIZES, sudokuScore, LIVES, cfgLevel, secondsFor, starsFor, heardCountries, hasLonger, memoryDeck, questionId } from './core.js';
+import { seenIn, markSeen } from './store.js';
 import { itemOf, memoryScore, memoryStars } from './kids.js';
 import { TRIVIA_CATS } from './trivia.js';
 import { $, $$, esc, icon, clock, mount, sound, calm, burst, countUp, img, speak, hush, listening } from './ui.js';
@@ -39,7 +40,7 @@ const timeHtml = '<div class="clockbar"><div class="tb"><i></i></div><b class="s
 const paintTime = (el, left, total, fmt) => { $('.tb i', el).style.transform = `scaleX(${left / total})`; const b = $('.secs', el), t = fmt(left); if (b.textContent !== t) b.textContent = t; $('.clockbar', el).classList.toggle('hot', left <= 5000); };
 
 export function playRound({ el, game, cfg, seed, versus, onScore, onEnd, onQuit }) {
-  const qs = makeRound(game, cfg, seed), log = [], lv = cfgLevel(cfg);
+  const qs = makeRound(game, cfg, seed, versus ? [] : seenIn(game)), log = [], lv = cfgLevel(cfg);
   let n = -1, points = 0, lives = LIVES, open = false, dead = false, held = false, stop = () => {}, advance = null, reveal = null, lastSaid = '';
   const correct = () => log.filter(a => a.ok).length;
   mount(el, `<section class="${shell(game)}">
@@ -76,7 +77,7 @@ export function playRound({ el, game, cfg, seed, versus, onScore, onEnd, onQuit 
       dead = true; clk.end(); const lost = LIVES - lives, done = lives > 0;
       return onEnd({ points, correct: correct(), total: qs.length, ms: Math.round(clk.spent), log, done, stars: done ? starsFor(lost) : 0 });
     }
-    const q = qs[n]; api.drop?.();
+    const q = qs[n]; api.drop?.(); if (questionId(q)) markSeen(game, [questionId(q)]);
     $$('.segs i', el).forEach((s, i) => { if (i === n) s.className = 'now'; });
     const show = { flag: { swipe, choice: flagChoice, voice }[q.mode], trivia: choice, math: q.mode === 'write' ? write : choice, count, shadow, series, words }[q.kind];
     held = false; api.late = null; open = true;
