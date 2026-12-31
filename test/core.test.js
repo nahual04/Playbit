@@ -10,6 +10,7 @@ import { makeRoad, makeCop, LANES, speedAt, rateOf, lenOf, driveStars, MAX } fro
 import { COUNTRIES } from '../public/js/countries.js';
 import * as B from '../public/js/board.js';
 import { INVENTOS } from '../public/js/inventos.js';
+import { EXPERTOS } from '../public/js/expertos.js';
 
 test('niveles: empieza en 1 y los límites cuadran', () => {
   assert.equal(c.levelOf(0), 1); assert.equal(c.levelOf(499), 1); assert.equal(c.levelOf(500), 2);
@@ -189,5 +190,12 @@ test('Sabelotodo: acertar conserva el avance, fallar lo devuelve y la meta se ga
 });
 test('Sabelotodo: preguntas válidas en cada tema y nivel, y no se repiten hasta agotarlas', () => {
   assert.equal(INVENTOS.length, 36); assert.equal(new Set(INVENTOS.map(q => q.q)).size, 36);
-  const r = c.rng('p'); for (const cat of Object.keys(B.THEMES)) for (const d of [1, 2, 3]) { const seen = []; for (let i = 0; i < 12; i++) { const q = B.question(cat, d, seen, r); assert.equal(new Set(q.options).size, 4); assert.ok(q.options.includes(q.answer)); assert.ok(!seen.includes(q.key)); seen.push(q.key); } }
+  const r = c.rng('p'); for (const cat of Object.keys(B.THEMES)) for (const d of [1, 2, 3, 4, 5, 6]) { const seen = []; for (let i = 0; i < 12; i++) { const q = B.question(cat, d, seen, r); assert.equal(new Set(q.options).size, 4); assert.ok(q.options.includes(q.answer)); assert.ok(!seen.includes(q.key)); seen.push(q.key); } }
+});
+test('Sabelotodo: 12 preguntas de adultos por tema y nivel, sin repetir las de otros niveles, y solo salen los temas elegidos', () => {
+  const all = [...TRIVIA, ...INVENTOS, ...EXPERTOS].map(q => c.norm(q.q)); assert.equal(new Set(all).size, all.length);
+  for (const cat of Object.keys(B.THEMES)) for (const d of [4, 5, 6]) if (cat !== 'banderas' || d === 6) assert.equal(EXPERTOS.filter(q => q.cat === cat && q.diff === d).length, 12);
+  assert.ok(EXPERTOS.every(q => q.options.length === 4 && new Set(q.options).size === 4 && q.options.every(o => o && o.length < 42)));
+  for (const cats of [['arte'], ['deporte', 'ciencia']]) for (const n of [24, 54]) assert.deepEqual([...new Set(B.makeSquares(n, cats).filter(q => q.cat).map(q => q.cat))].sort(), [...cats].sort());
+  assert.deepEqual(B.makeSquares(24), B.makeSquares(24, Object.keys(B.THEMES))); assert.equal(B.makeGame([], 'corta', []).cats.length, 8);
 });

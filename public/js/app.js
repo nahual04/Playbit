@@ -34,7 +34,7 @@ const GAMES = {
   words: { name: 'Ahorcado', card: 'card-words', cap: 'Palabras y frases' },
   drive: { name: 'Volantazo', card: 'card-drive', cap: 'Esquiva y acelera' },
   air: { name: 'Escuadrón', card: 'card-air', cap: 'Combate en el aire' },
-  board: { name: 'Sabelotodo', card: 'card-board', cap: 'Tablero, dado y 8 temas' },
+  board: { name: 'Sabelotodo', card: 'card-board', cap: 'Tablero, dado y preguntas' },
 };
 const ORDER = ['math', 'flags', 'board', 'drive', 'air', 'words', 'trivia', 'sudoku', 'memory', 'count', 'shadow', 'series', 'versus'];
 const WHOLE = { sudoku: 'sudoku', memory: 'memory', drive: 'gas', air: 'kills' }; // juegos de una sola partida entera, sin preguntas: contador de completados

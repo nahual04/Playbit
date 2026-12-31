@@ -3,6 +3,7 @@ import { rng, twins } from './core.js';
 import { COUNTRIES } from './countries.js';
 import { TRIVIA } from './trivia.js';
 import { INVENTOS } from './inventos.js';
+import { EXPERTOS } from './expertos.js';
 
 /** Temas: nombre, icono y color de sus casillas. */
 export const THEMES = {
@@ -10,8 +11,9 @@ export const THEMES = {
   deporte: ['Deporte', 'soccer-ball', '#f07a13'], naturaleza: ['Naturaleza', 'leaf', '#4a9e2f'], inventos: ['Inventos', 'gear-six', '#7a4fe0'], banderas: ['Banderas', 'flag', '#d6322f'],
 };
 export const LENGTHS = { corta: ['Corta', 24], media: ['Media', 38], larga: ['Larga', 54] };
-export const LEVELS = [['Fácil', 1], ['Medio', 2], ['Difícil', 3]];
-export const MAX_PLAYERS = 6, PRIZE = [0, 10, 20, 30], WIN = 50;
+/** Dificultad de las preguntas de cada jugador: los tres primeros, para toda la familia; los tres últimos, para adultos. */
+export const LEVELS = ['Fácil', 'Medio', 'Difícil', 'Experto', 'Maestro', 'Genio'];
+export const MAX_PLAYERS = 6, PRIZE = [0, 10, 20, 30, 40, 50, 60], WIN = 50;
 
 /* ---------- la vía ---------- */
 const POINTS = [[-15.4, 10], [-9, 10.2], [-2, 10], [5, 10.2], [11.5, 9.6], [15.6, 6.2], [15.2, 1.2], [11, -1.6], [6.6, 0.6], [2.6, 4.2], [-2, 6.6], [-8, 6.7], [-13.6, 5.6], [-15.8, 1.6], [-15.6, -3.4], [-12.6, -7], [-8.8, -4.6], [-6.6, -0.4], [-2.4, 2.4], [2.6, 3.6], [8, 5.6], [11.3, 3.2], [10.6, -1.6], [8.6, -5.4], [3.6, -7.6], [-1.2, -9.9], [-5.6, -8], [-3.6, -4.4], [1.2, -4.4], [5, -6.9], [9.2, -9.8], [14.6, -9.4]];
@@ -51,9 +53,11 @@ export function places(track, n) {
 }
 
 /* ---------- casillas ---------- */
+/** Temas elegidos, siempre en el mismo orden; si no hay ninguno, todos. */
+export const themesOf = cats => { const all = Object.keys(THEMES), l = all.filter(k => cats?.includes(k)); return l.length ? l : all; };
 /** Casillas de un tablero de n: preguntas de colores por tema y señales que adelantan (verdes) o atrasan (rojas). */
-export function makeSquares(n) {
-  const r = rng('expreso' + n), T = Object.keys(THEMES), sq = [{ type: 'start' }], sign = i => i > 2 && i < n - 1 && i % 5 === 4;
+export function makeSquares(n, cats) {
+  const r = rng('expreso' + n), T = themesOf(cats), sq = [{ type: 'start' }], sign = i => i > 2 && i < n - 1 && i % 5 === 4;
   const go = [2, 4, 1, 3, 5], back = [3, 1, 4, 2, 5]; let bag = [], last = '', k = 0;
   for (let i = 1; i <= n; i++) {
     if (sign(i)) { const up = k % 2 === 0, l = up ? go : back; let j = k++ >> 1, m = l[j % 5]; while (sign(i + (up ? m : -m)) || i + (up ? m : -m) > n || i - m < 0) m = l[++j % 5]; sq.push({ type: up ? 'go' : 'back', n: m }); continue; }
@@ -66,7 +70,7 @@ export function makeSquares(n) {
 /* ---------- partida ---------- */
 /** Avatares repetidos: cada copia lleva otro color (0 = el original). */
 export const tints = list => list.map((a, i) => list.slice(0, i).filter(b => b === a).length);
-export const makeGame = (players, length) => { const t = tints(players.map(p => p.avatar)); return { length, turn: 0, round: 1, used: [], players: players.map((p, i) => ({ ...p, tint: t[i], pos: 0, ok: 0, asked: 0 })) }; };
+export const makeGame = (players, length, cats) => { const t = tints(players.map(p => p.avatar)); return { length, cats: themesOf(cats), turn: 0, round: 1, used: [], players: players.map((p, i) => ({ ...p, tint: t[i], pos: 0, ok: 0, asked: 0 })) }; };
 export const skin = p => 'avatar:' + p.avatar + (p.tint ? ':' + p.tint : '');
 /** Mueve la ficha del turno: a dónde llega con el dado y, si hay señal, a dónde la manda. */
 export function move(G, squares, die) {
@@ -87,13 +91,14 @@ export const standings = G => { const v = p => p.pos * 1000 + p.ok, l = [...G.pl
 /** Pregunta del tema y dificultad pedidos que no haya salido hace poco. seen = claves ya vistas, de más antigua a más reciente. */
 export function question(cat, diff, seen, r) {
   const fresh = (l, key) => { const age = new Map(seen.map((k, i) => [k, i + 1])), min = Math.min(...l.map(x => age.get(key(x)) || 0)); return r.pick(l.filter(x => (age.get(key(x)) || 0) === min)); };
-  if (cat === 'banderas') {
-    const c = fresh(COUNTRIES.filter(x => x.tier === diff), x => 'b:' + x.code), other = COUNTRIES.filter(o => o.code !== c.code && !twins(o.code, c.code)), near = other.filter(o => o.region === c.region && o.tier <= Math.max(2, diff));
-    const wrong = r.shuffle(near.length > 2 ? near : other).slice(0, 3).map(o => o.name);
-    return { key: 'b:' + c.code, cat, flag: c.code, q: '¿De qué país es esta bandera?', answer: c.name, options: r.shuffle([c.name, ...wrong]) };
+  if (cat === 'banderas' && diff < 6) { // en Experto y Maestro es al revés: se da el país y se elige entre cuatro banderas
+    const flip = diff > 3, tier = flip ? diff - 2 : diff, id = x => (flip ? 'r:' : 'b:') + x.code, c = fresh(COUNTRIES.filter(x => x.tier === tier), id), other = COUNTRIES.filter(o => o.code !== c.code && !twins(o.code, c.code)), near = other.filter(o => o.region === c.region && o.tier <= Math.max(2, tier));
+    const wrong = r.shuffle(near.length > 2 ? near : other).slice(0, 3);
+    if (flip) return { key: id(c), cat, flags: true, q: `¿Cuál es la bandera de ${c.name}?`, answer: c.code, options: r.shuffle([c, ...wrong]).map(o => o.code) };
+    return { key: id(c), cat, flag: c.code, q: '¿De qué país es esta bandera?', answer: c.name, options: r.shuffle([c, ...wrong]).map(o => o.name) };
   }
-  const q = fresh((cat === 'inventos' ? INVENTOS : TRIVIA).filter(x => (x.cat || 'inventos') === cat && x.diff === diff), x => x.q);
+  const q = fresh((diff > 3 ? EXPERTOS : cat === 'inventos' ? INVENTOS : TRIVIA).filter(x => (x.cat || 'inventos') === cat && x.diff === diff), x => x.q);
   return { key: q.q, cat, q: q.q, answer: q.answer, options: r.shuffle(q.options) };
 }
 /** Probabilidad de que la app acierte según su nivel. */
-export const botHits = (diff, r) => r() < [0, 0.5, 0.68, 0.84][diff];
+export const botHits = (diff, r) => r() < [0, 0.5, 0.68, 0.84, 0.87, 0.9, 0.93][diff];

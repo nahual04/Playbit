@@ -2,13 +2,13 @@
 import * as T from '../vendor/three-2.js';
 import { guard, rest } from './stage.js';
 import { rng, levelOf, newSeed } from './core.js';
-import { THEMES, LENGTHS, LEVELS, MAX_PLAYERS, PRIZE, WIN, makeSquares, makeGame, move, close, standings, question, botHits, skin, tints } from './board.js';
+import { THEMES, themesOf, LENGTHS, LEVELS, MAX_PLAYERS, PRIZE, WIN, makeSquares, makeGame, move, close, standings, question, botHits, skin, tints } from './board.js';
 import { makeScene, makeDie, makeToken, FACE, COLORS, HALF } from './boardscene.js';
 import { makeSparks, rand } from './sparks.js';
 import { loadFlag } from './play.js';
 import { state, seenIn, markSeen } from './store.js';
 import { AVATARS } from './models.js';
-import { $, $$, esc, icon, img, mount, sheet, sound, calm, burst } from './ui.js';
+import { $, $$, esc, icon, img, mount, sheet, toast, sound, calm, burst } from './ui.js';
 
 /* ---------- mesa guardada en el dispositivo (los nombres de los invitados no salen de aquí) ---------- */
 const KEY = 'playbit:mesa'; let table = {};
@@ -19,7 +19,7 @@ const open = () => AVATARS.filter(a => a.level <= levelOf(state.points)).map(a =
 
 /** Portada: quién juega, con qué avatar y dificultad, y cuánto dura. */
 export function lobby(el, { back, play }) {
-  const list = (table.players ||= [{ me: true, level: 1 }, { name: 'Robi', avatar: 'robot', bot: true, level: 1 }]); table.length = LENGTHS[table.length] ? table.length : 'corta';
+  const list = (table.players ||= [{ me: true, level: 1 }, { name: 'Robi', avatar: 'robot', bot: true, level: 1 }]); table.length = LENGTHS[table.length] ? table.length : 'corta'; table.cats = themesOf(table.cats);
   const me = list.find(p => p.me); me.name = state.name; me.avatar = state.avatar;
   const save = table.save, draw = () => {
     const t = tints(list.map(p => p.avatar)); keep();
@@ -27,27 +27,32 @@ export function lobby(el, { back, play }) {
       ${save ? `<button class="resume" data-do="resume">${icon('play')}<span><b>Continuar la partida</b><small>${save.players.map(p => esc(p.name)).join(', ')}</small></span></button>` : ''}
       <h2>Jugadores</h2><ul class="crew">${list.map((p, i) => `<li style="--p:${COLORS[i]}"><button class="face" data-do="face" data-v="${i}" ${p.me ? 'disabled' : ''} aria-label="${p.me ? 'Tu avatar' : 'Cambiar avatar'}">${img(skin({ avatar: p.avatar, tint: t[i] }), 160)}</button>
         <div>${p.me ? `<b>${esc(p.name)}</b><small>Tú</small>` : `<input data-i="${i}" maxlength="12" value="${esc(p.name)}" aria-label="Nombre del jugador ${i + 1}" autocomplete="off">${p.bot ? '<small>Juega la app</small>' : ''}`}</div>
-        <button class="lvp" data-do="level" data-v="${i}" aria-label="Preguntas: ${LEVELS[p.level - 1][0]}. Cambiar">${LEVELS[p.level - 1][0]}</button>${p.me ? '' : `<button class="round" data-do="drop" data-v="${i}" aria-label="Quitar a ${esc(p.name)}" ${list.length < 3 ? 'disabled' : ''}>${icon('x')}</button>`}</li>`).join('')}</ul>
+        <button class="lvp" data-do="level" data-v="${i}" aria-label="Preguntas: ${LEVELS[p.level - 1]}. Cambiar">${LEVELS[p.level - 1]}${icon('caret-right')}</button>${p.me ? '' : `<button class="round" data-do="drop" data-v="${i}" aria-label="Quitar a ${esc(p.name)}" ${list.length < 3 ? 'disabled' : ''}>${icon('x')}</button>`}</li>`).join('')}</ul>
       ${list.length < MAX_PLAYERS ? `<div class="add"><button data-do="add">${icon('user-plus')}Jugador</button><button data-do="bot">${icon('robot')}Robot</button></div>` : ''}
       <h2>Duración</h2><div class="seg" role="group" aria-label="Duración">${Object.entries(LENGTHS).map(([k, [n, c]]) => `<button data-do="len" data-v="${k}" aria-pressed="${k === table.length}"><b>${n}</b><small>${c} casillas</small></button>`).join('')}</div>
-      <ul class="cats" aria-label="Temas">${Object.values(THEMES).map(([n, i, c]) => `<li><i style="background:${c}">${icon(i)}</i>${n}</li>`).join('')}</ul>
+      <div class="pickh"><h2>Temas</h2>${table.cats.length < 8 ? '<button data-do="all">Activar todos</button>' : '<small>Toca uno para quitarlo</small>'}</div><div class="cats" role="group" aria-label="Temas">${Object.entries(THEMES).map(([k, [n, i, c]]) => `<button data-do="cat" data-v="${k}" aria-pressed="${table.cats.includes(k)}"><i style="--k:${c}">${icon(i)}${table.cats.includes(k) ? `<u>${icon('check')}</u>` : ''}</i>${n}</button>`).join('')}</div>
       <button class="btn wide" data-do="play">${icon('dice-five')}Empezar</button></section>`, acts);
     $$('.crew input', el).forEach(f => { f.oninput = () => { list[+f.dataset.i].name = f.value.replace(/\s+/g, ' ').trimStart(); keep(); }; f.onkeydown = e => { if (e.key === 'Enter') f.blur(); }; });
   };
   const add = bot => { const free = open().filter(a => !list.some(p => p.avatar === a)); list.push({ name: bot ? NAMES.find(n => !list.some(p => p.name === n)) || 'Robot' : `Jugador ${list.length + 1}`, avatar: free[0] || 'zorro', bot, level: 1 }); sound('go'); draw(); };
   const acts = {
-    back, add: () => add(false), bot: () => add(true), drop: v => { list.splice(+v, 1); draw(); }, level: v => { const p = list[+v]; p.level = (p.level % 3) + 1; draw(); $(`[data-do=level][data-v="${v}"]`, el).focus({ preventScroll: true }); },
+    back, add: () => add(false), bot: () => add(true), drop: v => { list.splice(+v, 1); draw(); }, level: v => {
+      const p = list[+v], row = (a, b) => LEVELS.slice(a, b).map((n, i) => `<button data-do="lv" data-v="${a + i + 1}" aria-pressed="${p.level === a + i + 1}"><b>${n}</b><small>${p.me ? `+${PRIZE[a + i + 1]} por acierto` : ''}</small></button>`).join('');
+      const s = sheet(`<div class="pad20 lvs"><h2>Preguntas para ${esc(p.name)}</h2><h3>Para toda la familia</h3><div>${row(0, 3)}</div><h3>Para adultos</h3><div>${row(3, 6)}</div></div>`, { lv: n => { p.level = +n; s.close(); draw(); $(`[data-do=level][data-v="${v}"]`, el).focus({ preventScroll: true }); } }, { label: 'Dificultad de las preguntas' });
+    },
+    all: () => { table.cats = themesOf(); draw(); },
+    cat: k => { const on = table.cats.includes(k); if (on && table.cats.length < 2) { sound('no'); return toast('Deja al menos un tema activo'); } table.cats = themesOf(on ? table.cats.filter(c => c !== k) : [...table.cats, k]); draw(); $(`[data-do=cat][data-v="${k}"]`, el).focus({ preventScroll: true }); },
     len: v => { table.length = v; draw(); },
     face: v => { const p = list[+v], ok = open(); const s = sheet(`<div class="pad20"><h2>Avatar de ${esc(p.name)}</h2><div class="avs">${AVATARS.filter(a => ok.includes(a.id)).map(a => `<button data-do="av" data-v="${a.id}" aria-pressed="${a.id === p.avatar}" aria-label="${a.name}">${img('avatar:' + a.id, 192)}</button>`).join('')}</div><p class="info">Si dos jugadores eligen el mismo, uno sale de otro color.</p></div>`, { av: a => { p.avatar = a; s.close(); draw(); } }, { label: 'Elegir avatar' }); },
     resume: () => { sound('go'); play(save); },
-    play: () => { list.forEach((p, i) => { p.name = p.name.trim() || `Jugador ${i + 1}`; }); keep(); sound('go'); play(makeGame(list.map(({ name, avatar, bot, me: mine, level }) => ({ name, avatar, bot: !!bot, me: !!mine, level })), table.length)); },
+    play: () => { list.forEach((p, i) => { p.name = p.name.trim() || `Jugador ${i + 1}`; }); keep(); sound('go'); play(makeGame(list.map(({ name, avatar, bot, me: mine, level }) => ({ name, avatar, bot: !!bot, me: !!mine, level })), table.length, table.cats)); },
   };
   draw();
 }
 
 /* ---------- partida ---------- */
 export function playBoard({ el, game: G, onQuit, onEnd, again, home }) {
-  const squares = makeSquares(LENGTHS[G.length][1]), last = squares.length - 1, dice = rng(newSeed()), P = G.players, asked = []; let spent = G.ms || 0;
+  const squares = makeSquares(LENGTHS[G.length][1], G.cats), last = squares.length - 1, dice = rng(newSeed()), P = G.players, asked = []; let spent = G.ms || 0;
   mount(el, `<section class="game g-drive g-board"><canvas class="road" role="img" aria-label="Tablero de Sabelotodo"></canvas><div class="tagsx" aria-hidden="true"></div>
     <header class="bar"><button class="round" data-do="quit" aria-label="Salir">${icon('x')}</button><ol class="train">${P.map((p, i) => `<li style="--p:${COLORS[i]}" aria-label="${esc(p.name)}">${img(skin(p), 128)}<b>0</b></li>`).join('')}</ol><button class="round" data-do="map" aria-label="Ver todo el tablero" aria-pressed="false">${icon('map-trifold')}</button></header>
     <div class="pops" aria-live="polite"></div><p class="how out"></p><div class="dock"></div></section>`, { quit: () => onQuit(), map: (_, b) => { wide = !wide; b.setAttribute('aria-pressed', wide); } });
@@ -140,14 +145,15 @@ export function playBoard({ el, game: G, onQuit, onEnd, again, home }) {
   const press = () => new Promise(r => { busy = r; }), acts = { roll: () => busy?.(), pick: v => busy?.(+v), next: () => busy?.(), again: () => again(), home: () => home() };
   function setDock(html, cls = '') { dock.className = 'dock ' + cls; mount(dock, html, acts); panel = cls === 'quiz' || cls === 'fin'; }
   async function ask(p, sq) {
-    const goal = sq.type === 'goal', cat = goal ? dice.pick(Object.keys(THEMES)) : sq.cat, [name, ic, color] = THEMES[cat], q = question(cat, p.level, seenIn('board'), dice), good = q.options.indexOf(q.answer);
+    const goal = sq.type === 'goal', cat = goal ? dice.pick(themesOf(G.cats)) : sq.cat, [name, ic, color] = THEMES[cat], q = question(cat, p.level, seenIn('board'), dice), good = q.options.indexOf(q.answer);
     markSeen('board', [q.key]); sound('whoosh');
-    setDock(`<div class="qcard" style="--q:${color}"><header>${icon(ic)}<div><b>${goal ? 'Pregunta final' : name}</b><small>${goal ? `${name}. Si aciertas, ganas` : `Pregunta para ${esc(p.name)}`}</small></div>${img(skin(p), 128)}</header>${q.flag ? '<div class="fl"></div>' : ''}<h2>${esc(q.q)}</h2><div class="opts">${q.options.map((o, i) => `<button class="opt" data-do="pick" data-v="${i}" ${p.bot ? 'disabled' : ''}><kbd>${'ABCD'[i]}</kbd>${esc(o)}</button>`).join('')}</div><footer aria-live="polite">${p.bot ? `<p>${esc(p.name)} está pensando</p>` : ''}</footer></div>`, 'quiz');
+    setDock(`<div class="qcard" style="--q:${color}"><header>${icon(ic)}<div><b>${goal ? 'Pregunta final' : name}</b><small>${goal ? `${name}. Si aciertas, ganas` : `Pregunta para ${esc(p.name)}`}</small></div>${img(skin(p), 128)}</header>${q.flag ? '<div class="fl"></div>' : ''}<h2>${esc(q.q)}</h2><div class="opts${q.flags ? ' flg' : ''}">${q.options.map((o, i) => `<button class="opt" data-do="pick" data-v="${i}" ${p.bot ? 'disabled' : ''}><kbd>${'ABCD'[i]}</kbd>${q.flags ? '' : esc(o)}</button>`).join('')}</div><footer aria-live="polite">${p.bot ? `<p>${esc(p.name)} está pensando</p>` : ''}</footer></div>`, 'quiz');
+    if (q.flags) q.options.forEach((c, i) => loadFlag(c).then(m => { m.alt = ''; $$('.opt', dock)[i]?.append(m); }).catch(() => {}));
     if (q.flag) loadFlag(q.flag).then(i => { i.alt = ''; $('.fl', dock)?.append(i); }).catch(() => {});
     $('.opt:not(:disabled)', dock)?.focus({ preventScroll: true });
     let pick; if (p.bot) { await wait(1700); pick = botHits(p.level, dice) ? good : dice.pick([0, 1, 2, 3].filter(i => i !== good)); } else pick = await press();
-    if (dead) return; const ok = pick === good, btn = $$('.opt', dock); btn.forEach(b => { b.disabled = true; }); btn[pick].classList.add(ok ? 'ok' : 'no'); btn[good].classList.add('ok'); sound(ok ? 'ok' : 'no'); asked.push({ me: p.me, ok, diff: p.level, mode: 'choice' });
-    const note = goal ? (ok ? '¡Llegaste a la meta!' : `Era “${esc(q.answer)}”. Vuelves a la casilla ${p.pos}`) : ok ? '¡Correcto! Te quedas en la casilla' : `Era “${esc(q.answer)}”. Vuelves ${p.pos ? `a la casilla ${p.pos}` : 'a la salida'}`;
+    if (dead) return; const ok = pick === good, right = q.flags ? `la ${'ABCD'[good]}` : `“${esc(q.answer)}”`, btn = $$('.opt', dock); btn.forEach(b => { b.disabled = true; }); btn[pick].classList.add(ok ? 'ok' : 'no'); btn[good].classList.add('ok'); sound(ok ? 'ok' : 'no'); asked.push({ me: p.me, ok, diff: p.level, mode: 'choice' });
+    const note = goal ? (ok ? '¡Llegaste a la meta!' : `Era ${right}. Vuelves a la casilla ${p.pos}`) : ok ? '¡Correcto! Te quedas en la casilla' : `Era ${right}. Vuelves ${p.pos ? `a la casilla ${p.pos}` : 'a la salida'}`;
     $('footer', dock).innerHTML = `<p class="${ok ? 'yes' : 'nope'}">${note}</p>${p.bot ? '' : `<button class="btn wide" data-do="next">${goal && ok ? '¡A celebrar!' : 'Seguir'}</button>`}`; if (ok) burst($('.qcard', dock), { n: 26, y: 0.2 });
     if (p.bot) await wait(1900); else { $('footer .btn', dock).focus({ preventScroll: true }); await press(); }
     return ok;
