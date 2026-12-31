@@ -10,7 +10,7 @@ for (const d of ['vendor', 'flags', 'fonts']) mkdirSync('public/' + d, { recursi
 await build({
   stdin: {
     contents: `export { WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, MeshStandardMaterial, MeshBasicMaterial,
-      IcosahedronGeometry, CylinderGeometry, ConeGeometry, BoxGeometry, TorusGeometry, OctahedronGeometry, DodecahedronGeometry,
+      IcosahedronGeometry, CylinderGeometry, ConeGeometry, BoxGeometry, TorusGeometry, OctahedronGeometry, SphereGeometry, LatheGeometry, Vector2, DodecahedronGeometry,
       PlaneGeometry, ExtrudeGeometry, Shape, HemisphereLight, DirectionalLight, Box3, Vector3, Color, CanvasTexture,
       Float32BufferAttribute, SRGBColorSpace, DoubleSide } from 'three';`,
     resolveDir: '.',
@@ -19,11 +19,12 @@ await build({
 });
 
 copyFileSync(nm + '@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2', 'public/fonts/figtree.woff2');
+copyFileSync(nm + '@fontsource/modak/files/modak-latin-400-normal.woff2', 'public/fonts/modak.woff2');
 
 // Iconos Phosphor
 const icons = {
-  fill: 'house sword ranking user bell trophy medal flag brain math-operations grid-nine fire star play lock microphone lightning crown planet',
-  bold: 'x check arrow-right arrow-left keyboard backspace lightbulb pencil-simple eraser share-network copy speaker-high speaker-slash list-checks arrow-counter-clockwise download-simple timer target caret-right plus minus divide arrow-up-right hand-swipe-right users-three equals',
+  fill: 'house sword ranking user bell trophy medal flag brain math-operations grid-nine fire star play lock microphone lightning crown planet heart heart-break game-controller target clock calendar-blank chart-bar gift hourglass-medium cards',
+  bold: 'x check arrow-right arrow-left keyboard backspace lightbulb pencil-simple eraser share-network copy speaker-high speaker-slash list-checks arrow-counter-clockwise download-simple timer target caret-right plus minus divide arrow-up-right hand-swipe-right users-three equals trend-up trend-down',
 };
 const out = {};
 for (const [w, names] of Object.entries(icons)) for (const n of names.split(' ')) {

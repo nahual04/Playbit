@@ -197,7 +197,7 @@ const question = c => group(mesh(new T.TorusGeometry(0.48, 0.17, 6, 9, Math.PI *
 
 /* ---------- escenas de las tarjetas ---------- */
 const scenes = {
-  'card-flags': () => group(at(group(globe()), [0, -0.75, 0], [0.2, 0.3, 0.1], 1.25), at(flagMini('#ff4d3d'), [0.35, 1.05, 0.35], [0, -0.25, -0.12], 0.72), at(flagMini('#ffc83a'), [-0.55, 0.85, 0.3], [0, -0.1, 0.22], 0.55), at(flagMini('#ffffff'), [0.98, 0.45, 0.35], [0, -0.3, -0.5], 0.42)),
+  'card-flags': () => group(mesh(cyl(1, 1.15, 0.3, 8), '#ffc83a', [0, -1.35, 0]), mesh(cyl(1.25, 1.35, 0.22, 8), '#ffffff', [0, -1.6, 0]), at(flagMini('#ff4d3d'), [0.45, 0.35, 0.25], [0, -0.2, -0.02], 1.35), at(flagMini('#ffc83a'), [-0.35, 0.15, 0], [0, 0.35, 0.42], 1.05), at(flagMini('#ffffff'), [0.95, -0.15, -0.1], [0, -0.3, -0.5], 0.95)),
   'card-trivia': () => group(at(books(), [0, -1.15, 0], [0, 0.4, 0], 0.95), at(bulb(), [0.05, 0.35, 0.05], [0, 0, 0.1], 0.88), at(question('#59d6c0'), [-1.05, 0.55, 0.2], [0, 0.3, 0.25], 0.55), at(question('#ff86bd'), [1.1, 0.8, -0.1], [0, -0.3, -0.25], 0.48)),
   'card-math': () => group(at(op('+', '#ff4d3d'), [-0.68, 0.7, 0], [0.15, 0.4, 0.12]), at(op('×', '#1a3bff'), [0.72, 0.6, 0.1], [0.1, -0.35, 0]), at(op('−', '#ffffff'), [-0.66, -0.62, 0.15], [0.1, 0.35, -0.14]), at(op('÷', '#16805f'), [0.7, -0.72, 0], [0.1, -0.35, 0.1])),
   'card-sudoku': () => group(at(sudoku('5  8 3 1 '), [0, 0, 0], [-0.62, 0.42, 0.24])),
@@ -231,6 +231,9 @@ const M = {
 
 const props = { globe: () => group(globe()), die: () => die(), pencil, rocket: () => rocket(), bulb: () => bulb(), sudoku: () => sudoku(), pad, bolt: () => bolt(), mic, star: () => star(), gem: () => gem(), cup: () => cup() };
 export const opModel = (o, c) => op(o, c);
+
+export const kit = { mesh, group, at, ball, cyl, cone, box, slab, chip, ring, op, INK, R, eyes, dots, smile, starPts, castle, decal };
+export const register = o => Object.assign(props, o); // pics.js añade aquí sus ilustraciones
 
 /** Bandera que ondea. Devuelve { group, wave(t) }. */
 export function waving(image) {

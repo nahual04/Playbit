@@ -1,10 +1,10 @@
-import { levelInfo, levelOf, sudokuLevel, SUDOKU_TIERS, newSeed, pointsFor, DIFF, REGIONS, VERSUS_BONUS, compareResults } from './core.js';
-import { TRIVIA_CATS } from './trivia.js';
-import { state, save, adopt, record, settle, checkAchievements, earnedTrophies, ACHIEVEMENTS, dayKey, dayStreak, lastDays } from './store.js';
+import { levelInfo, levelOf, sudokuLevel, TOP, LIVES, cfgLevel, newSeed, pointsFor, VERSUS_BONUS, compareResults } from './core.js';
+import { state, save, adopt, record, settle, checkAchievements, earnedTrophies, ACHIEVEMENTS, dayKey, dayStreak, weekDays } from './store.js';
 import { AVATARS, TROPHIES } from './models.js';
-import { $, $$, esc, icon, img, canvas, num, clock, mount, toast, sheet, sound, copy, calm } from './ui.js';
+import { $, $$, esc, icon, img, canvas, num, clock, mount, toast, sheet, sound, copy, calm, burst, countUp } from './ui.js';
 import { paint, live } from './stage.js';
 import { playRound, playSudoku } from './play.js';
+import { levelUp, achieve, nextItem, paintOf, afterParty, dropParty, flush, setBlocked } from './party.js';
 import { connect } from './backend.js';
 
 const view = $('#view'), nav = $('#nav'), layer = $('#layer');
@@ -12,25 +12,14 @@ const inClaude = !!window.claude?.use;
 let net = { kind: 'local', id: null }, inbox = [], cleanup = null, installEvt = null, current = '';
 
 /* ---------- catálogo ---------- */
-const any = l => ({ v: '', t: l });
-const DIFFS = [{ v: 0, t: 'Mixta' }, ...[1, 2, 3].map(v => ({ v, t: DIFF[v] }))];
 const GAMES = {
-  math: { name: 'Mates', card: 'card-math', cap: 'Suma, resta, × y ÷', cfg: { mode: 'choice', op: '', diff: 0 }, opts: [
-    { k: 'mode', t: 'Cómo respondes', rows: [['choice', 'list-checks', 'Elegir', 'Cuatro resultados posibles'], ['write', 'keyboard', 'Escribir', 'Con teclado numérico, da más puntos']] },
-    { k: 'op', t: 'Operación', chips: [any('Todas'), { v: 'suma', t: 'Suma' }, { v: 'resta', t: 'Resta' }, { v: 'multi', t: 'Multiplicación' }, { v: 'divi', t: 'División' }] }, { k: 'diff', t: 'Dificultad', chips: DIFFS }] },
-  flags: { name: 'Banderas', card: 'card-flags', cap: '197 países, 3 modos', cfg: { mode: 'choice', region: '', diff: 0 }, opts: [
-    { k: 'mode', t: 'Modo', rows: [['swipe', 'hand-swipe-right', 'Verdadero o falso', 'Desliza la tarjeta a un lado'], ['choice', 'list-checks', 'Tres opciones', 'Elige el país correcto'], ['voice', 'microphone', 'Con la voz', 'Di el nombre en voz alta']] },
-    { k: 'region', t: 'Región', chips: [any('Todo el mundo'), ...REGIONS.map(r => ({ v: r, t: r }))] }, { k: 'diff', t: 'Dificultad', chips: DIFFS }] },
-  trivia: { name: 'Trivia', card: 'card-trivia', cap: '6 temas distintos', cfg: { cat: '', diff: 0 }, opts: [
-    { k: 'cat', t: 'Tema', chips: [any('Todos'), ...Object.entries(TRIVIA_CATS).map(([v, t]) => ({ v, t }))] }, { k: 'diff', t: 'Dificultad', chips: DIFFS }] },
-  sudoku: { name: 'Sudoku', card: 'card-sudoku', cap: 'De 4 × 4 a 9 × 9', cfg: { level: 1 } },
+  math: { name: 'Mates', card: 'card-math', cap: 'Suma, resta, × y ÷' },
+  flags: { name: 'Banderas', card: 'card-flags', cap: '197 países del mundo' },
+  trivia: { name: 'Trivia', card: 'card-trivia', cap: 'Todos los temas' },
+  sudoku: { name: 'Sudoku', card: 'card-sudoku', cap: 'De 4 × 4 a 9 × 9' },
 };
 const ORDER = ['math', 'flags', 'trivia', 'sudoku', 'versus'];
-const describe = (g, c) => {
-  if (g === 'sudoku') { const l = sudokuLevel(c.level); return `Sudoku ${l.size} × ${l.size}, nivel ${l.level}`; }
-  const m = { swipe: 'verdadero o falso', voice: 'con la voz', write: 'escribiendo' }[c.mode], t = c.region || TRIVIA_CATS[c.cat] || { suma: 'sumas', resta: 'restas', multi: 'multiplicaciones', divi: 'divisiones' }[c.op];
-  return [GAMES[g].name, t, m, c.diff ? DIFF[c.diff].toLowerCase() : 'dificultad mixta'].filter(Boolean).join(', ');
-};
+const describe = (g, c) => `${GAMES[g].name}, nivel ${cfgLevel(c)}`;
 
 /* ---------- red ---------- */
 let syncing = null, dirty = false;
@@ -45,14 +34,15 @@ async function refreshInbox() {
   try { inbox = await net.mine(); } catch { return; }
   for (const d of settle(inbox, net.id)) {
     toast(d.won ? `Ganaste a ${d.rival.name}: +${VERSUS_BONUS} puntos` : d.tie ? `Empate con ${d.rival.name}` : `${d.rival.name} te ganó el reto`, d.won ? 'cup' : 'avatar:' + d.rival.avatar);
-    if (d.up) { checkAchievements().forEach(celebrate); sync(); }
+    if (d.up) { if (d.up.after > d.up.before) levelUp(d.up); checkAchievements().forEach(celebrate); sync(); }
   }
   badge();
 }
 const myTurn = c => !c.results.some(r => r.id === net.id);
 const pending = () => inbox.filter(c => c.target === net.id && myTurn(c));
 const badge = () => $$('.bell').forEach(b => b.classList.toggle('new', pending().length > 0));
-const celebrate = a => toast(`Logro: ${a.name}`, 'logro:' + a.id);
+const celebrate = a => achieve(a);
+let playing = false; setBlocked(() => playing); // nada interrumpe una partida
 
 /* ---------- navegación ---------- */
 const TABS = [['inicio', 'house', 'Inicio'], ['retos', 'sword', 'Retos'], ['ranking', 'ranking', 'Ranking'], ['perfil', 'user', 'Perfil']];
@@ -61,29 +51,31 @@ const go = h => { if (location.hash.slice(1) === h) route(); else location.hash 
 function route() {
   const h = decodeURIComponent(location.hash.slice(1)) || 'inicio', m = h.match(/^reto-([a-z0-9]{6})$/i);
   if (h === 'jugar' && current === 'jugar') return;
-  cleanup?.(); cleanup = null; layer.replaceChildren();
-  const s = m ? 'reto' : ['retos', 'ranking', 'perfil'].includes(h) ? h : 'inicio';
-  current = s; document.body.dataset.s = s; nav.hidden = false;
-  $$('a', nav).forEach(a => { const on = a.hash === '#' + (s === 'reto' ? 'retos' : s); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
-  document.title = { inicio: 'playbit', retos: 'Retos | playbit', reto: 'Reto | playbit', ranking: 'Ranking | playbit', perfil: 'Perfil | playbit' }[s];
-  scrollTo(0, 0); ({ inicio: home, retos: duels, reto: () => duel(m[1].toUpperCase()), ranking, perfil: profile })[s]();
+  cleanup?.(); cleanup = null; layer.replaceChildren(); playing = false; dropParty();
+  const lv = h.match(/^niveles-(math|flags|trivia|sudoku)$/)?.[1];
+  const s = m ? 'reto' : lv ? 'niveles' : ['retos', 'ranking', 'perfil', 'estadisticas', 'logros'].includes(h) ? h : 'inicio';
+  current = s; document.body.dataset.s = s; nav.hidden = s === 'niveles';
+  const tab = { reto: 'retos', estadisticas: 'perfil', logros: 'perfil' }[s] || s;
+  $$('a', nav).forEach(a => { a.hash === '#' + tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
+  document.title = { inicio: 'playbit', niveles: lv && `${GAMES[lv].name} | playbit`, retos: 'Retos | playbit', reto: 'Reto | playbit', ranking: 'Ranking | playbit', perfil: 'Perfil | playbit', estadisticas: 'Estadísticas | playbit', logros: 'Logros | playbit' }[s];
+  scrollTo(0, 0); ({ inicio: home, niveles: () => levels(lv), retos: duels, reto: () => duel(m[1].toUpperCase()), ranking, perfil: profile, estadisticas: stats, logros: awards })[s](); flush();
 }
 addEventListener('hashchange', route);
 
 /* ---------- inicio ---------- */
-const FLOATS = [['globe', 'a', 0.92], ['rocket', 'b', 0.95], ['pencil', 'c', 0.95], ['die', 'd', 0.72], ['gem', 'e', 0.9], ['pad', 'f', 0.95]];
-let homeAt = 1;
+const FLOATS = [['pencil', 'c', 0.95], ['die', 'd', 0.72], ['gem', 'e', 0.9], ['pad', 'f', 0.95]];
+let homeAt = 1, shown = null; // puntos que ya se animaron en el marcador
 function home() {
   const L = levelInfo(state.points), h = new Date().getHours(), today = state.days[dayKey()] || 0;
   mount(view, `<section class="home">
-    ${FLOATS.map(([m, c, z]) => canvas(m, { zoom: z, sway: 0.5, rot: m === 'pencil' ? [0.1, -0.3, -0.5] : m === 'rocket' ? [0.1, -0.3, -0.45] : m === 'die' ? [0.5, -0.6, 0.15] : [0.2, -0.3, 0.1] }, 'float f-' + c)).join('')}
+    ${FLOATS.map(([m, c, z]) => canvas(m, { zoom: z, sway: 0.5, rot: m === 'pencil' ? [0.1, -0.3, -0.5] : m === 'die' ? [0.5, -0.6, 0.15] : [0.2, -0.3, 0.1] }, 'float f-' + c)).join('')}
     <header class="pill"><a class="who" href="#perfil"><span class="face">${img('avatar:' + state.avatar, 128)}</span><span><small>${h < 6 || h >= 20 ? 'Buenas noches' : h < 13 ? 'Buenos días' : 'Buenas tardes'}</small><b>${esc(state.name)}</b></span></a>
       <a class="ico bell" href="#retos" aria-label="Retos pendientes">${icon('bell')}</a><a class="lvl" href="#perfil" aria-label="Nivel ${L.level}" style="--p:${L.pct}"><b>${L.level}</b></a></header>
     <div class="score"><p>Tus puntos</p><h1 class="${state.points > 99999 ? 'long' : ''}">${num(state.points)}</h1><p><b>+${num(today)}</b> hoy, faltan <b>${num(L.to - state.points)}</b> para el nivel ${L.level + 1}</p></div>
-    <div class="deck" tabindex="0" role="group" aria-label="Juegos">${ORDER.map((g, i) => { const G = GAMES[g] || { name: 'Versus', card: 'card-versus', cap: 'Reta a tus amigos' }; return `<div class="slot"><button class="card k-${g}" data-do="card" data-v="${i}"><span class="face3"><b>${G.name}</b>${canvas(G.card, { zoom: g === 'versus' ? 1.12 : g === 'sudoku' ? 0.98 : g === 'flags' ? 1.2 : 1.08, sway: 0.28, bob: 0.06 })}</span><em>${G.cap}</em></button></div>`; }).join('')}</div>
-    <div class="dots">${ORDER.map((g, i) => `<button data-do="dot" data-v="${i}" aria-label="Ver ${GAMES[g]?.name || 'Versus'}"></button>`).join('')}</div>
-    <button class="btn big" data-do="play"><span>Jugar</span>${icon('arrow-up-right')}</button></section>`,
-  { card: v => (+v === homeAt ? start(ORDER[v]) : slide(+v)), dot: v => slide(+v), play: () => start(ORDER[homeAt]) });
+    <div class="deck" tabindex="0" role="group" aria-label="Juegos">${ORDER.map((g, i) => { const G = GAMES[g] || { name: 'Versus', card: 'card-versus', cap: 'Reta a tus amigos' }; return `<div class="slot" style="--i:${i}"><button class="card k-${g}" data-do="card" data-v="${i}" aria-label="${g === 'versus' ? 'Retar a otro jugador' : 'Jugar a ' + G.name}"><span class="face3"><b>${G.name}</b>${canvas(G.card, { zoom: g === 'versus' ? 1.12 : g === 'sudoku' ? 0.98 : g === 'flags' ? 1.2 : 1.08, sway: 0.28, bob: 0.06 })}</span><em>${G.cap}</em></button></div>`; }).join('')}</div>
+    <div class="dots">${ORDER.map((g, i) => `<button data-do="dot" data-v="${i}" aria-label="Ver ${GAMES[g]?.name || 'Versus'}"></button>`).join('')}</div></section>`,
+  { card: (v, b) => { homeAt = +v; b.classList.add('go'); sound('go'); setTimeout(() => start(ORDER[v]), calm() ? 0 : 200); }, dot: v => slide(+v) });
+  countUp($('.score h1', view), state.points, { from: shown ?? Math.max(0, state.points - 200), fmt: num }); shown = state.points;
   const deck = $('.deck', view), slots = $$('.slot', deck), cards = slots.map(s => s.firstElementChild);
   const slide = (i, smooth = true) => { i = Math.max(0, Math.min(ORDER.length - 1, i)); deck.scrollTo({ left: slots[i].offsetLeft + slots[i].offsetWidth / 2 - deck.clientWidth / 2, behavior: smooth && !calm() ? 'smooth' : 'instant' }); };
   let q = 0;
@@ -91,44 +83,38 @@ function home() {
     q = 0; if (!deck.isConnected) return; const mid = deck.scrollLeft + deck.clientWidth / 2, step = slots[1].offsetLeft - slots[0].offsetLeft; let best = 9;
     slots.forEach((s, i) => { const d = (s.offsetLeft + s.offsetWidth / 2 - mid) / step, a = Math.abs(d); if (a < best) { best = a; homeAt = i; } cards[i].style.transform = `translateY(${Math.min(a, 2.6) ** 1.6 * 7}%) rotate(${Math.max(-2.6, Math.min(2.6, d)) * 13}deg)`; });
     cards.forEach((c, i) => { c.classList.toggle('on', i === homeAt); c.tabIndex = i === homeAt ? 0 : -1; }); $$('.dots button', view).forEach((b, i) => b.classList.toggle('on', i === homeAt));
-    $('.big span', view).textContent = homeAt === 4 ? 'Retar' : `Jugar ${GAMES[ORDER[homeAt]].name.toLowerCase()}`;
   };
   deck.addEventListener('scroll', () => { q ||= requestAnimationFrame(fan); }, { passive: true });
   deck.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); slide(homeAt + d); } };
-  const ro = new ResizeObserver(() => { const H = Math.max(150, Math.min(560, deck.clientHeight - 162)), W = Math.min(H * (H < 280 ? 0.8 : 0.66), innerWidth * 0.59); deck.style.setProperty('--h', H + 'px'); deck.classList.toggle('tiny', H < 280); deck.style.setProperty('--w', W + 'px'); slide(homeAt, false); fan(); }); ro.observe(deck);
+  const ro = new ResizeObserver(() => { const H = Math.max(150, Math.min(560, deck.clientHeight - 172)), W = Math.min(H * (H < 280 ? 0.8 : 0.66), innerWidth * 0.59); deck.style.setProperty('--h', H + 'px'); deck.classList.toggle('tiny', H < 280); deck.style.setProperty('--w', W + 'px'); slide(homeAt, false); fan(); }); ro.observe(deck);
   cleanup = () => { ro.disconnect(); cancelAnimationFrame(q); }; badge();
 }
 
-/* ---------- preparar partida ---------- */
-function start(g) { if (g === 'versus') return newDuel(); g === 'sudoku' ? setupSudoku() : setup(g); }
-const optionsHtml = (g, c) => GAMES[g].opts.map(o => `<fieldset><legend>${o.t}</legend>${o.rows
-  ? `<div class="rows">${o.rows.map(([v, i, t, d]) => `<button data-do="set" data-k="${o.k}" data-v="${v}" aria-pressed="${c[o.k] === v}">${icon(i)}<span><b>${t}</b><small>${d}</small></span></button>`).join('')}</div>`
-  : `<div class="chips">${o.chips.map(x => `<button data-do="set" data-k="${o.k}" data-v="${x.v}" aria-pressed="${String(c[o.k]) === String(x.v)}">${x.t}</button>`).join('')}</div>`}</fieldset>`).join('');
-const setter = (c, el) => (v, b) => { const k = b.dataset.k; c[k] = k === 'diff' ? +v : v; $$(`[data-k=${k}]`, el()).forEach(x => x.setAttribute('aria-pressed', x === b)); worth(c, el()); };
-const worth = (c, el) => { const p = $('.worth', el); if (p) { const m = c.mode || 'choice', a = pointsFor(c.diff || 1, m), z = pointsFor(c.diff || 3, m); p.textContent = `10 preguntas, ${a === z ? a : `de ${a} a ${z}`} puntos por acierto`; } };
-
-function setup(g) {
-  const c = { ...GAMES[g].cfg, ...state.last[g] };
-  const s = sheet(`<header class="sh k-${g}">${img(GAMES[g].card, 320)}<h2>${GAMES[g].name}</h2></header><div class="pad20">${optionsHtml(g, c)}</div><footer><p class="worth"></p><button class="btn wide" data-do="go">Empezar</button></footer>`,
-    { set: (v, b) => setter(c, () => s.el)(v, b), go: () => { state.last[g] = c; save(); s.close(); play(g, c); } }, { label: 'Preparar ' + GAMES[g].name });
-  worth(c, s.el);
-}
-function setupSudoku() {
-  let lv = Math.min(state.sudokuLevel, SUDOKU_TIERS); const sv = state.sudokuSave;
-  const html = () => { const l = sudokuLevel(lv); return `<header class="sh k-sudoku">${img('card-sudoku', 320)}<h2>Sudoku</h2></header><div class="pad20">
+/* ---------- niveles de un juego ---------- */
+const start = g => (g === 'versus' ? newDuel() : go('niveles-' + g));
+const starsHtml = (n, cls = '') => `<span class="stars ${cls}" role="img" aria-label="${n} de 3 estrellas">${[1, 2, 3].map(k => `<i class="${k <= n ? 'on' : ''}">${icon('star')}</i>`).join('')}</span>`;
+function levels(g) {
+  const at = state.levels[g], sv = g === 'sudoku' ? state.sudokuSave : null;
+  const tile = (_, i) => {
+    const n = i + 1, open = n <= at, st = state.stars[g][n] || 0, l = g === 'sudoku' && sudokuLevel(n);
+    const sub = l ? `${l.size} × ${l.size}` : `+${pointsFor(n)} por acierto`;
+    return `<button class="lvc l${n}${open ? '' : ' locked'}${n === at && !st ? ' now' : ''}" style="--i:${i}" data-do="${open ? 'lv' : 'no'}" data-v="${n}" ${open ? '' : 'aria-disabled="true"'} aria-label="Nivel ${n}${open ? (st ? `, ${st} de 3 estrellas` : '') : ', bloqueado'}"><b>${n}</b>${open ? starsHtml(st) : `<span class="lk">${icon('lock')}</span>`}<small>${n === 1 ? 'Fácil' : n === TOP ? 'El más difícil' : sub}</small></button>`;
+  };
+  mount(view, `<section class="page levels k-${g}"><header><a class="round" href="#inicio" aria-label="Volver al inicio">${icon('arrow-left')}</a><div><h1>${GAMES[g].name}</h1><p>${at === TOP && state.stars[g][TOP] ? '¡Todos los niveles completados!' : `Vas por el nivel ${at} de ${TOP}`}</p></div>${canvas(GAMES[g].card, { zoom: 1.12, sway: 0.4 }, 'hd3')}</header>
     ${sv ? `<button class="resume" data-do="resume">${icon('play')}<span><b>Continuar nivel ${sv.level}</b><small>Llevas ${clock(sv.s.ms)}</small></span></button>` : ''}
-    <fieldset><legend>Nivel</legend><div class="path">${Array.from({ length: SUDOKU_TIERS }, (_, i) => { const n = i + 1, o = n <= state.sudokuLevel; return `<button data-do="lv" data-v="${n}" ${o ? '' : 'disabled'} aria-pressed="${n === lv}" aria-label="Nivel ${n}${o ? '' : ', bloqueado'}" class="${n < state.sudokuLevel ? 'past' : ''}">${o ? n : icon('lock')}</button>`; }).join('')}</div></fieldset>
-    <p class="info">Tablero de ${l.size} × ${l.size}. Completa un nivel para abrir el siguiente.</p></div><footer><p class="worth">Hasta ${l.points} puntos</p><button class="btn wide" data-do="go">Empezar nivel ${lv}</button></footer>`; };
-  const acts = { lv: v => { lv = +v; s.set(html()); }, go: () => { s.close(); play('sudoku', { level: lv }); }, resume: () => { s.close(); play('sudoku', { level: sv.level }, { resume: sv }); } };
-  const s = sheet(html(), acts, { label: 'Preparar sudoku' });
+    <div class="lvgrid">${Array.from({ length: TOP }, tile).join('')}</div>
+    <p class="rule"><span>${icon('heart')}${LIVES} oportunidades</span><span>${icon('timer')}Contra el reloj</span></p></section>`,
+  { lv: (v, b) => { b.classList.add('go'); sound('go'); setTimeout(() => current === 'niveles' && play(g, { level: +v }), calm() ? 0 : 260); },
+    no: (v, b) => { sound('no'); if (!calm()) b.animate([{ transform: 'none' }, { transform: 'translateX(-7px)' }, { transform: 'translateX(7px)' }, { transform: 'none' }], 260); toast(`Completa el nivel ${v - 1} para abrirlo`); },
+    resume: () => play('sudoku', { level: sv.level }, { resume: sv }) });
 }
 
 /* ---------- jugar ---------- */
 function play(g, cfg, { seed = newSeed(), code, resume } = {}) {
-  cleanup?.(); cleanup = null; layer.replaceChildren();
+  cleanup?.(); cleanup = null; layer.replaceChildren(); playing = true;
   if (location.hash !== '#jugar') { current = 'jugar'; location.hash = 'jugar'; }
   current = 'jugar'; document.body.dataset.s = 'jugar'; nav.hidden = true; scrollTo(0, 0); document.title = 'playbit';
-  const exit = code ? 'reto-' + code : 'inicio';
+  const exit = code ? 'reto-' + code : 'niveles-' + g;
   const quit = () => {
     if (g === 'sudoku' && !code) return go(exit);
     const s = sheet(`<div class="pad20 ask2"><h2>¿Salir de la partida?</h2><p>${code ? 'Se enviará la marca que llevas y no podrás repetir este reto.' : 'Perderás los puntos de esta ronda.'}</p><button class="btn wide" data-do="stay">Seguir jugando</button><button class="btn ghost wide" data-do="leave">Salir</button></div>`,
@@ -136,7 +122,7 @@ function play(g, cfg, { seed = newSeed(), code, resume } = {}) {
   };
   const common = { el: view, seed, versus: !!code, onQuit: quit, onScore: code ? p => { state.vs[code] = p; save(); } : null };
   if (code) common.onScore({ score: 0, correct: 0, total: g === 'sudoku' ? 1 : 10, ms: 0 });
-  const end = r => { const out = record({ game: g, cfg, ...r }); if (g === 'sudoku' && !code) { state.sudokuSave = null; save(); } finish(g, cfg, r, out, code); sync(); };
+  const end = r => { playing = false; const out = record({ game: g, level: cfgLevel(cfg), versus: !!code, ...r }); if (g === 'sudoku' && !code) { state.sudokuSave = null; save(); } finish(g, cfg, r, out, code); sync(); };
   if (g === 'sudoku') {
     const l = sudokuLevel(cfg.level);
     cleanup = playSudoku({ ...common, cfg: l, seed: resume?.seed || seed, resume: resume?.s, onSave: code ? null : s => { state.sudokuSave = { level: cfg.level, seed: resume?.seed || seed, s }; save(); }, onEnd: end });
@@ -144,30 +130,31 @@ function play(g, cfg, { seed = newSeed(), code, resume } = {}) {
 }
 
 const progress = (p, cls = '') => { const L = levelInfo(p); return `<div class="xp ${cls}">${img('nivel:' + L.level, 160)}<div class="rail"><i style="width:${Math.max(4, L.pct * 100)}%"></i><span>${num(L.into)} / ${num(L.need)}</span></div>${img('nivel:' + (L.level + 1), 160)}</div>`; };
-async function finish(g, cfg, r, out, code) {
+function finish(g, cfg, r, out, code) {
   cleanup?.(); cleanup = null; if (code) { state.vs[code] = { score: r.points, correct: r.correct, total: r.total, ms: r.ms }; save(); }
-  const pct = r.correct / r.total, title = g === 'sudoku' ? '¡Resuelto!' : pct === 1 ? '¡Ronda perfecta!' : pct >= 0.7 ? '¡Muy bien!' : pct >= 0.4 ? 'Buen intento' : 'A por otra';
-  const detail = g === 'sudoku' ? [['Tiempo', clock(r.ms)], ['Errores', r.errors], ['Pistas', r.hints]] : [['Aciertos', `${r.correct} de ${r.total}`], ['Tiempo', clock(r.ms)], ['Mejor racha', state.bestStreak]];
-  mount(view, `<section class="game end g-${g}"><canvas class="hero3" aria-hidden="true"></canvas><h1>${title}</h1><p class="won">+${num(r.points)}<small>puntos</small></p>
-    <dl class="trio">${detail.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>${progress(state.points, 'light')}
-    ${out.achievements.length ? `<ul class="got">${out.achievements.map(a => `<li>${img('logro:' + a.id, 128)}<span><b>${a.name}</b><small>${a.desc}</small></span></li>`).join('')}</ul>` : ''}
-    <div class="acts">${code ? `<button class="btn wide" data-do="duel">Ver el reto</button>` : `<button class="btn wide" data-do="again">${g === 'sudoku' ? 'Otro sudoku' : 'Jugar otra ronda'}</button>`}<button class="btn ghost wide" data-do="home">Volver al inicio</button></div></section>`,
-  { again: () => (g === 'sudoku' ? play(g, { level: Math.min(cfg.level + 1, state.sudokuLevel, SUDOKU_TIERS) }) : play(g, cfg)), home: () => go('inicio'), duel: () => go('reto-' + code) });
-  live($('.hero3', view), { key: 'avatar:' + state.avatar, sway: 0.7, bob: 0.12, zoom: 0.95 }); if (g !== 'sudoku') sound('win');
-  if (out.after > out.before) setTimeout(() => levelUp(out), calm() ? 0 : 700);
+  const lv = cfgLevel(cfg), title = !r.done ? '¡Casi!' : r.stars === 3 ? '¡Perfecto!' : r.stars === 2 ? '¡Muy bien!' : '¡Superado!';
+  const sub = !r.done ? (g === 'sudoku' ? 'El tablero se quedó a medias' : 'Te quedaste sin oportunidades') : out.opened ? `Nivel ${out.opened} desbloqueado` : `${GAMES[g].name}, nivel ${lv} completado`;
+  const detail = g === 'sudoku' ? [['timer', 'Tiempo', clock(r.ms)], ['x', 'Errores', r.errors], ['lightbulb', 'Pistas', r.hints]] : [['target', 'Aciertos', `${r.correct}/${r.total}`], ['timer', 'Tiempo', clock(r.ms)], ['fire', 'Racha', state.streak]];
+  const L = levelInfo(state.points), more = !code && r.done && lv < TOP;
+  mount(view, `<section class="end ${r.done ? 'won' : 'lost'} e-${g} wait"><div class="rays" aria-hidden="true"></div>
+    <h1>${title}</h1><p class="lime">${sub}</p>
+    <div class="hero"><canvas class="hero3" aria-hidden="true"></canvas>${starsHtml(r.stars, 'big')}</div>
+    <p class="gain"><b>+${num(r.points)}</b> puntos</p>
+    <dl class="tri">${detail.map(([i, a, b]) => `<div><span>${icon(i)}</span><dd>${b}</dd><dt>${a}</dt></div>`).join('')}</dl>
+    <div class="nextlv"><p><b>Nivel ${L.level}</b><span>${num(L.to - state.points)} para el ${L.level + 1}</span></p><div class="slide"><i style="--p:${L.pct}"></i></div></div>
+    <div class="acts">${code ? `<button class="btn" data-do="duel">Ver el reto</button>` : `${more ? `<button class="btn" data-do="next">Jugar nivel ${lv + 1}</button>` : ''}<button class="btn ${more ? 'soft' : ''}" data-do="again">${icon('arrow-counter-clockwise')}Repetir</button>`}<button class="btn soft" data-do="home">${icon('house')}Inicio</button></div></section>`,
+  { next: () => play(g, { level: lv + 1 }), again: () => play(g, { level: lv }), home: () => go('inicio'), duel: () => go('reto-' + code) });
+  const box = $('.end', view), hero = live($('.hero3', view), { key: 'avatar:' + state.avatar, sway: 0.7, bob: 0.14, zoom: 0.95 });
+  if (out.after > out.before) levelUp(out);
+  out.achievements.forEach(celebrate);
+  afterParty(() => { // el resultado se anima cuando terminan las celebraciones
+    if (!box.isConnected) return; box.classList.remove('wait'); sound(r.done ? 'win' : 'lose'); countUp($('.gain b', box), r.points, { ms: 1100, fmt: n => '+' + num(n) });
+    if (r.done) { burst(box, { n: 60, y: 0.35, power: 1.2 }); burst(box, { n: 30, x: 0.15, y: 0.5, delay: 500 }); burst(box, { n: 30, x: 0.85, y: 0.5, delay: 750 }); }
+    for (let k = 0; k < r.stars; k++) setTimeout(() => box.isConnected && (sound('star'), hero.pop?.()), 500 + k * 260);
+    $('.acts .btn', box).focus({ preventScroll: true });
+  });
 }
-
-function levelUp({ after, trophies, avatars }) {
-  const items = [...trophies.map(t => ['trofeo:' + t.id, t.name, 'Trofeo']), ...avatars.map(a => ['avatar:' + a.id, a.name, 'Avatar'])];
-  const w = document.createElement('div'); w.className = 'lup'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-label', `Subiste al nivel ${after}`);
-  const close = () => { document.removeEventListener('keydown', key); w.remove(); }, key = e => { if (e.key === 'Escape') close(); };
-  mount(w, `<div class="rays"></div><h1>¡Subes de nivel!</h1><canvas class="lb" aria-hidden="true"></canvas>
-    ${items.length ? `<h2>Desbloqueas</h2><ul>${items.map(([m, n, k]) => `<li>${img(m, 224)}<b>${n}</b><small>${k}</small></li>`).join('')}</ul>` : `<h2>Nivel ${after}</h2><p class="nx">${nextPrize(after)}</p>`}
-    <div class="acts">${trophies.length ? `<button class="btn white wide" data-do="shelf">Poner en mi repisa</button>` : ''}<button class="btn ${trophies.length ? 'ghost' : 'white'} wide" data-do="ok">Continuar</button></div>`,
-  { ok: close, shelf: () => { for (const t of trophies) { const i = state.shelf.indexOf(null); if (i >= 0 && !state.shelf.includes(t.id)) state.shelf[i] = t.id; } save(); checkAchievements().forEach(celebrate); close(); toast('Trofeo colocado en tu repisa', 'trofeo:' + trophies[0].id); } });
-  layer.append(w); paint(w); live($('.lb', w), { key: 'nivel:' + after, sway: 0.6, rot: [0, 0, 0] }); sound('win'); document.addEventListener('keydown', key); $('.btn', w).focus();
-}
-const nextPrize = lv => { const n = [...TROPHIES.map(t => ({ ...t, k: 'el trofeo' })), ...AVATARS.map(a => ({ ...a, k: 'el avatar' }))].filter(x => x.level > lv).sort((a, b) => a.level - b.level)[0]; return n ? `En el nivel ${n.level} te espera ${n.k} ${n.name}.` : 'Ya lo tienes todo desbloqueado.'; };
+const nextPrize = lv => { const n = nextItem(lv); return n ? `En el nivel ${n.level} te espera ${n.k === 'Trofeo' ? 'el trofeo' : 'el avatar'} ${n.name}.` : 'Ya lo tienes todo desbloqueado.'; };
 
 /* ---------- retos ---------- */
 const OFF = `<div class="empty">${img('avatar:robot', 256)}<h2>Sin conexión con otros jugadores</h2><p>Puedes seguir jugando: tus puntos se guardan aquí y se enviarán al recuperar la conexión.</p><button class="btn" data-do="retry">Reintentar</button></div>`;
@@ -192,20 +179,20 @@ async function duels() {
   if (current !== 'retos') return;
   const row = c => { const [t, k] = status(c), rival = c.from.id === net.id ? c.results.find(r => r.id !== net.id) : c.from; return `<li><button data-do="open" data-v="${c.code}"><span class="th k-${c.game}">${img(GAMES[c.game]?.card || 'bolt', 160)}</span><span><b>${rival ? esc(rival.name) : 'Reto ' + esc(c.code)}</b><small>${esc(describe(c.game, c.cfg))}</small></span><em class="${k}">${t}</em></button></li>`; };
   const box = $('.body', view), hold = document.createElement('div');
-  mount(hold, inbox.length ? `<ul class="list">${[...inbox].sort((a, b) => myTurn(b) - myTurn(a)).map(row).join('')}</ul>` : `<div class="empty">${img('card-versus', 320)}<h2>Aún no tienes retos</h2><p>Elige un juego y un tema, manda el enlace y jugad las mismas preguntas. Quien gane se lleva ${VERSUS_BONUS} puntos extra.</p></div>`);
+  mount(hold, inbox.length ? `<ul class="list">${[...inbox].sort((a, b) => myTurn(b) - myTurn(a)).map(row).join('')}</ul>` : `<div class="empty">${img('card-versus', 320)}<h2>Aún no tienes retos</h2><p>Elige un juego y un nivel, manda el enlace y jugad las mismas preguntas. Quien gane se lleva ${VERSUS_BONUS} puntos extra.</p></div>`);
   $('.skel', box)?.replaceWith(hold); refreshInbox();
 }
 
 function newDuel(target) {
-  let g = 'flags'; const cfgs = Object.fromEntries(Object.entries(GAMES).map(([k, G]) => [k, { ...G.cfg }])); cfgs.sudoku.level = 2;
+  let g = 'flags', lv = 1;
   if (net.kind === 'local') { const s = sheet(`<div class="pad20">${OFF}</div>`, { retry: () => { s.close(); retry(); } }); return; }
   const html = () => `<header class="sh k-versus">${img('card-versus', 320)}<h2>${target ? `Retar a ${esc(target.name)}` : 'Nuevo reto'}</h2></header><div class="pad20"><fieldset><legend>Juego</legend><div class="four">${Object.entries(GAMES).map(([k, G]) => `<button data-do="game" data-v="${k}" aria-pressed="${k === g}" class="k-${k}">${img(G.card, 200)}<b>${G.name}</b></button>`).join('')}</div></fieldset>
-    ${g === 'sudoku' ? `<fieldset><legend>Tablero</legend><div class="chips">${[[2, '4 × 4'], [5, '6 × 6'], [8, '9 × 9 medio'], [11, '9 × 9 difícil']].map(([v, t]) => `<button data-do="lv" data-v="${v}" aria-pressed="${cfgs.sudoku.level === v}">${t}</button>`).join('')}</div></fieldset>` : optionsHtml(g, cfgs[g])}</div>
+    <fieldset><legend>Nivel</legend><div class="path">${Array.from({ length: TOP }, (_, i) => { const n = i + 1, o = n <= state.levels[g]; return `<button data-do="lv" data-v="${n}" ${o ? '' : 'disabled'} aria-pressed="${n === lv}" aria-label="Nivel ${n}${o ? '' : ', bloqueado'}">${o ? n : icon('lock')}</button>`; }).join('')}</div><p class="info">Puedes retar con los niveles que ya has abierto.</p></fieldset></div>
     <footer><p class="err" role="alert"></p><button class="btn wide" data-do="go">${target ? 'Enviar reto' : 'Crear invitación'}</button></footer>`;
+  lv = state.levels[g];
   const s = sheet(html(), {
-    game: v => { g = v; const y = s.el.parentElement.scrollTop; s.set(html()); s.el.parentElement.scrollTop = y; }, lv: v => { cfgs.sudoku.level = +v; $$('[data-do=lv]', s.el).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); },
-    set: (v, b) => setter(cfgs[g], () => s.el)(v, b),
-    go: async (_, b) => { b.disabled = true; try { const c = await net.create(state, { game: g, cfg: cfgs[g], target: target?.id }); state.count.sent++; save(); checkAchievements().forEach(celebrate); s.close(); go('reto-' + c.code); } catch (e) { b.disabled = false; $('.err', s.el).textContent = e.message; } },
+    game: v => { g = v; lv = state.levels[g]; const y = s.el.parentElement.scrollTop; s.set(html()); s.el.parentElement.scrollTop = y; }, lv: v => { lv = +v; $$('[data-do=lv]', s.el).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); },
+    go: async (_, b) => { b.disabled = true; try { const c = await net.create(state, { game: g, cfg: { level: lv }, target: target?.id }); state.count.sent++; save(); checkAchievements().forEach(celebrate); s.close(); go('reto-' + c.code); } catch (e) { b.disabled = false; $('.err', s.el).textContent = e.message; } },
   }, { label: 'Nuevo reto' });
 }
 
@@ -228,14 +215,14 @@ async function duel(code) {
   if (!still()) return;
   const mine = c.results.find(r => r.id === net.id), rivals = c.results.filter(r => r.id !== net.id), owner = c.from.id === net.id;
   const other = owner ? rivals[0] : c.from, [st, k] = status(c);
-  const side = (p, r) => `<div class="side">${p ? canvas('avatar:' + p.avatar, { sway: 0.5 }) : `<span class="who0">?</span>`}<b>${p ? esc(p.name) : 'Tu rival'}</b><strong>${r?.score !== undefined ? num(r.score) : r ? 'Ya jugó' : p ? 'Por jugar' : 'Invítalo'}</strong>${r?.score !== undefined ? `<small>${c.game === 'sudoku' ? (r.correct ? 'Resuelto' : 'Sin terminar') : `${r.correct} de ${r.total}`} en ${clock(r.ms)}</small>` : ''}</div>`;
+  const side = (p, r) => `<div class="side">${p ? canvas('avatar:' + p.avatar, { sway: 0.5 }) : `<span class="who0">?</span>`}<b>${p ? esc(p.name) : 'Tu rival'}</b><strong>${r?.score !== undefined ? num(r.score) : r ? 'Ya jugó' : p ? 'Por jugar' : 'Invítalo'}</strong>${r?.score !== undefined ? `<small>${c.game === 'sudoku' ? (r.correct ? 'Resuelto' : 'Sin resolver') : `${r.correct} de ${r.total}`} en ${clock(r.ms)}</small>` : ''}</div>`;
   const head = mine ? (rivals.length ? { win: `¡Ganaste! +${VERSUS_BONUS}`, loss: 'Esta vez ganó tu rival', wait: 'Empate' }[k] : 'Esperando a tu rival') : owner ? 'Te toca jugar' : `${esc(c.from.name)} te reta`;
   page(`<div class="vs k-${c.game}"><p class="what">${esc(describe(c.game, c.cfg))}</p><div class="sides">${side({ avatar: state.avatar, name: state.name }, mine)}<i class="bolt">${icon('lightning')}</i>${side(other, c.results.find(r => r.id === other?.id))}</div><h2>${head}</h2>
     ${mine ? (rivals.length ? `<button class="btn white" data-do="rematch">Pedir revancha</button>` : '') : `<button class="btn white" data-do="play">Jugar mi turno</button>`}</div>
     <div class="body">${!rivals.length || owner ? `<div class="invite"><h2>${rivals.length ? 'Invita a alguien más' : 'Invita con este enlace'}</h2><p>Jugaréis exactamente las mismas preguntas. También sirve el código en la sección Retos.</p><output>${esc(code)}</output><div class="two">${navigator.share && !inClaude ? `<button class="btn" data-do="share">${icon('share-network')}Compartir</button>` : ''}<button class="btn dark" data-do="copy">${icon('copy')}Copiar enlace</button></div></div>` : ''}
     ${mine && c.results.length > 2 ? `<h2 class="t">Clasificación</h2><ol class="table">${c.results.map(r => `<li class="${r.id === net.id ? 'me' : ''}">${img('avatar:' + r.avatar, 96)}<b>${esc(r.name)}</b><span>${num(r.score)} en ${clock(r.ms)}</span></li>`).join('')}</ol>` : ''}</div>`);
   inbox = [c, ...inbox.filter(x => x.code !== code)];
-  for (const d of settle([c], net.id)) if (d.won) { sound('win'); checkAchievements().forEach(celebrate); sync(); if (d.up.after > d.up.before) levelUp(d.up); }
+  for (const d of settle([c], net.id)) if (d.won) { sound('win'); burst($('.vs', view)); if (d.up.after > d.up.before) levelUp(d.up); checkAchievements().forEach(celebrate); sync(); }
   if (!rivals.length && mine) { const t = setInterval(async () => { try { const n = await net.get(code); if (still() && n.results.length > 1) { clearInterval(t); duel(code); } } catch { /* se reintenta */ } }, 15000); cleanup = () => clearInterval(t); }
 }
 
@@ -243,7 +230,7 @@ async function duel(code) {
 let period = 'week';
 async function ranking() {
   const tabs = () => `<div class="tabs" role="group" aria-label="Periodo"><button data-do="tab" data-v="week" aria-pressed="${period === 'week'}">Esta semana</button><button data-do="tab" data-v="all" aria-pressed="${period === 'all'}">Siempre</button></div>`;
-  const acts = { tab: v => { period = v; ranking(); }, retry, invite: () => newDuel(), duel: (v, b) => newDuel({ id: v, name: b.dataset.n }), name: () => rename(ranking) };
+  const acts = { tab: v => { period = v; ranking(); }, retry, invite: () => newDuel(), duel: (v, b) => newDuel({ id: v, name: b.dataset.n }), name: () => editMe(ranking) };
   const page = (top, body) => mount(view, `<section class="page rank"><header class="hd"><h1>Ranking</h1>${tabs()}</header>${top}<div class="body">${body}</div></section>`, acts);
   if (net.kind === 'local') return page('', booted ? OFF : skeleton(5));
   page('', skeleton(5)); const want = period; let rows;
@@ -252,15 +239,20 @@ async function ranking() {
   const pod = [rows[1], rows[0], rows[2]], me = rows.findIndex(r => r.id === net.id);
   const line = (r, i) => `<li class="${r.id === net.id ? 'me' : ''}"><i>${i + 1}</i>${img('avatar:' + r.avatar, 112)}<span><b>${esc(r.name)}</b><small>Nivel ${r.level}</small></span><strong>${num(r.points)}</strong>${r.id === net.id ? '' : `<button class="round" data-do="duel" data-v="${esc(r.id)}" data-n="${esc(r.name)}" aria-label="Retar a ${esc(r.name)}">${icon('sword')}</button>`}</li>`;
   page(`<div class="podium">${pod.map((r, i) => { const n = [2, 1, 3][i]; return `<div class="p${n}">${r ? canvas('avatar:' + r.avatar, { sway: 0.4, bob: 0.04 }) : `<span class="who0">?</span>`}<b>${r ? esc(r.name) : 'Libre'}</b><small>${r ? num(r.points) : ''}</small><i>${n}</i></div>`; }).join('')}</div>`,
-    `${state.named ? '' : `<button class="nudge" data-do="name">${icon('pencil-simple')}<span>Apareces como <b>${esc(state.name)}</b>. Elige tu nombre.</span></button>`}
+    `${state.named ? '' : `<button class="nudge" data-do="name">${icon('pencil-simple')}<span>Apareces como <b>${esc(state.name)}</b>. Elige tu nombre y avatar.</span></button>`}
     ${rows.length ? `<ol class="table">${rows.map(line).join('')}</ol>` : ''}${me < 0 ? `<p class="info">Juega una partida ${period === 'week' ? 'esta semana ' : ''}para entrar en la tabla.</p>` : ''}
     ${rows.length < 4 ? `<div class="empty small"><h2>Hay sitio en el podio</h2><p>Invita a alguien y compite por el primer puesto.</p><button class="btn" data-do="invite">Retar a alguien</button></div>` : ''}`);
 }
 
 /* ---------- perfil ---------- */
-function rename(then) {
-  const s = sheet(`<form class="pad20 ask2"><h2>Tu nombre de jugador</h2><label for="nm">Lo verán los demás en el ranking y los retos</label><input id="nm" maxlength="18" autocomplete="nickname" value="${esc(state.named ? state.name : '')}"><button class="btn wide">Guardar</button></form>`, {}, { label: 'Cambiar nombre' });
-  $('form', s.el).onsubmit = e => { e.preventDefault(); const v = $('#nm', s.el).value.replace(/\s+/g, ' ').trim(); if (!v) return; state.name = v; state.named = true; save(); sync(); s.close(); then(); }; $('#nm', s.el).focus();
+/** Nombre y avatar se editan juntos. */
+function editMe(then) {
+  let av = state.avatar; const L = levelOf(state.points);
+  const s = sheet(`<form class="pad20 ask2 edit"><h2>Edita tu perfil</h2><canvas class="pre" aria-hidden="true"></canvas><label for="nm">Tu nombre, lo verán los demás jugadores</label><input id="nm" maxlength="18" autocomplete="nickname" value="${esc(state.name)}">
+    <fieldset><legend>Tu avatar</legend><div class="avs">${AVATARS.map(a => { const ok = a.level <= L || a.id === av; return `<button type="button" data-do="av" data-v="${a.id}" ${ok ? '' : 'disabled'} aria-pressed="${a.id === av}" aria-label="${a.name}${ok ? '' : `, se abre en el nivel ${a.level}`}">${img('avatar:' + a.id, 192)}${ok ? '' : `<small>${icon('lock')}${a.level}</small>`}</button>`; }).join('')}</div></fieldset>
+    <div class="save"><button class="btn wide">Guardar</button></div></form>`, { av: v => { av = v; $$('.avs button', s.el).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); pre(); } }, { label: 'Editar perfil' });
+  let v3; const pre = () => { v3?.stop(); v3 = live($('.pre', s.el), { key: 'avatar:' + av, sway: 0.5 }); v3.pop?.(); }; pre();
+  $('form', s.el).onsubmit = e => { e.preventDefault(); const v = $('#nm', s.el).value.replace(/\s+/g, ' ').trim(); if (!v) return $('#nm', s.el).focus(); if (v !== state.name) state.named = true; state.name = v; state.avatar = av; save(); sync(); s.close(); then(); };
 }
 function pickTrophy(i) {
   const own = earnedTrophies();
@@ -269,20 +261,42 @@ function pickTrophy(i) {
   const done = () => { save(); sync(); s.close(); checkAchievements().forEach(celebrate); profile(true); };
 }
 function profile(keep) {
-  const y = keep === true ? scrollY : 0, L = levelInfo(state.points), gs = Object.entries(state.games), sum = k => gs.reduce((s, [, g]) => s + g[k], 0), days = lastDays(7), max = Math.max(50, ...days.map(d => d.pts));
-  const own = earnedTrophies(), next = TROPHIES.find(t => !own.includes(t)), got = ACHIEVEMENTS.filter(a => state.ach[a.id]).length;
-  const shelf = r => `<div class="plank">${[0, 1, 2].map(k => { const i = r * 3 + k, t = TROPHIES.find(t => t.id === state.shelf[i]); return `<button data-do="slot" data-v="${i}" aria-label="${t ? t.name : 'Hueco vacío, colocar trofeo'}">${t ? img('trofeo:' + t.id, 256) : `<span>${icon('plus')}</span>`}</button>`; }).join('')}</div>`;
-  mount(view, `<section class="page prof"><header class="me0">${canvas('avatar:' + state.avatar, { sway: 0.45, bob: 0.06, zoom: 0.98 }, 'big3')}<h1><button data-do="name">${esc(state.name)}${icon('pencil-simple')}</button></h1>${progress(state.points, 'light')}<p>${nextPrize(L.level)}</p></header>
-    <div class="body cols">
-    <section class="b-av"><h2>Avatar</h2><div class="avs">${AVATARS.map(a => { const ok = a.level <= L.level; return `<button data-do="av" data-v="${a.id}" ${ok ? '' : 'disabled'} aria-pressed="${a.id === state.avatar}" aria-label="${a.name}${ok ? '' : `, se abre en el nivel ${a.level}`}">${img('avatar:' + a.id, 192)}${ok ? '' : `<small>${icon('lock')}${a.level}</small>`}</button>`; }).join('')}</div></section>
+  const y = keep === true ? scrollY : 0, L = levelInfo(state.points), own = earnedTrophies(), next = TROPHIES.find(t => !own.includes(t)), got = ACHIEVEMENTS.filter(a => state.ach[a.id]).length;
+  const shelf = k0 => `<div class="plank">${[0, 1, 2].map(k => { const i = k0 * 3 + k, t = TROPHIES.find(t => t.id === state.shelf[i]); return `<button data-do="slot" data-v="${i}" aria-label="${t ? t.name : 'Hueco vacío, colocar trofeo'}">${t ? img('trofeo:' + t.id, 256) : `<span>${icon('plus')}</span>`}</button>`; }).join('')}</div>`;
+  mount(view, `<section class="page prof"><header class="me0">${canvas('avatar:' + state.avatar, { sway: 0.45, bob: 0.06, zoom: 0.98 }, 'big3')}<h1><button data-do="edit" aria-label="Editar nombre y avatar">${esc(state.name)}${icon('pencil-simple')}</button></h1>${progress(state.points, 'light')}<p>${nextPrize(L.level)}</p>
+      <dl class="facts"><div><dd>${num(state.points)}</dd><dt>Puntos</dt></div><div><dd>${dayStreak()}</dd><dt>Días seguidos</dt></div><div><dd>${state.count.wins}</dd><dt>Retos ganados</dt></div></dl></header>
+    <div class="body cols"><div class="goto"><button class="gs" data-do="stats">${icon('chart-bar')}<b>Estadísticas</b><small>Tu progreso</small></button><button class="ga" data-do="awards">${icon('medal')}<b>Logros</b><small>${got} de ${ACHIEVEMENTS.length}</small></button></div>
     <section class="b-sh"><h2>Mi repisa</h2><div class="shelf">${shelf(0)}${shelf(1)}</div><p class="info">${next ? `Próximo trofeo: ${next.name}, en el nivel ${next.level}.` : 'Tienes todos los trofeos.'}</p></section>
-    <section class="b-st"><h2>Estadísticas</h2><dl class="nums"><div><dt>Puntos</dt><dd>${num(state.points)}</dd></div><div><dt>Partidas</dt><dd>${num(sum('rounds'))}</dd></div><div><dt>Días seguidos</dt><dd>${dayStreak()}</dd></div><div><dt>Mejor racha</dt><dd>${state.bestStreak}</dd></div><div><dt>Retos ganados</dt><dd>${state.count.wins}</dd></div><div><dt>Tiempo jugado</dt><dd>${Math.round(state.ms / 60000)} min</dd></div></dl>
-      <h3>Puntos en los últimos 7 días</h3><div class="week">${days.map((d, i) => `<div class="${i === 6 ? 'on' : ''}"><span>${d.pts || ''}</span><i style="height:${(d.pts / max) * 100}%"></i><small>${i === 6 ? 'Hoy' : d.d.toLocaleDateString('es', { weekday: 'short' })}</small></div>`).join('')}</div>
-      <h3>Aciertos por juego</h3><ul class="acc">${gs.map(([k, g]) => { const p = k === 'sudoku' ? null : g.answered ? Math.round((g.correct / g.answered) * 100) : 0; return `<li><b>${GAMES[k].name}</b><span>${k === 'sudoku' ? `${state.count.sudoku} resueltos, nivel ${state.sudokuLevel}` : g.answered ? `${p} % de ${num(g.answered)}` : 'Sin jugar'}</span><i class="k-${k}"><u style="width:${p ?? ((state.sudokuLevel - 1) / (SUDOKU_TIERS - 1)) * 100}%"></u></i></li>`; }).join('')}</ul></section>
-    <section class="b-ac"><h2>Logros <small>${got} de ${ACHIEVEMENTS.length}</small></h2><ul class="achs">${ACHIEVEMENTS.map(a => { const ok = state.ach[a.id], n = Math.min(a.goal, a.now()); return `<li class="${ok ? 'ok' : ''}">${img('logro:' + a.id, 192)}<b>${a.name}</b><small>${a.desc}</small>${ok ? '' : `<em>${n} / ${a.goal}</em>`}</li>`; }).join('')}</ul></section>
     <section class="b-set"><button class="set" data-do="snd" aria-pressed="${state.sound}">${icon(state.sound ? 'speaker-high' : 'speaker-slash')}Sonido ${state.sound ? 'activado' : 'desactivado'}</button>${inClaude || matchMedia('(display-mode: standalone)').matches ? '' : `<button class="set" data-do="install">${icon('download-simple')}Instalar la app</button>`}</section></div></section>`,
-  { av: v => { state.avatar = v; save(); sync(); sound('tap'); profile(true); }, name: () => rename(() => profile(true)), slot: v => pickTrophy(+v), snd: () => { state.sound = !state.sound; save(); sound('tap'); profile(true); }, install });
-  if (y) scrollTo(0, y);
+  { edit: () => editMe(() => profile(true)), slot: v => pickTrophy(+v), stats: () => go('estadisticas'), awards: () => go('logros'), snd: () => { state.sound = !state.sound; save(); sound('tap'); profile(true); }, install });
+  if (y) { $('.page', view).classList.add('still'); scrollTo(0, y); }
+}
+
+/* ---------- estadísticas ---------- */
+function stats() {
+  const gs = Object.entries(state.games), sum = k => gs.reduce((s, [, g]) => s + g[k], 0), quiz = gs.filter(([k]) => k !== 'sudoku').map(([, g]) => g);
+  const asked = quiz.reduce((s, g) => s + g.answered, 0), hit = quiz.reduce((s, g) => s + g.correct, 0), pct = asked ? Math.round((hit / asked) * 100) : 0;
+  const days = weekDays(), today = (new Date().getDay() + 6) % 7, tot = l => l.reduce((s, d) => s + d.pts, 0), week = tot(days), prev = tot(weekDays(1).slice(0, today + 1)), max = Math.max(50, ...days.map(d => d.pts));
+  const diff = prev ? Math.round(((week - prev) / prev) * 100) : null, a = days[0].d, b = days[6].d, mon = d => d.toLocaleDateString('es', { month: 'short' }).replace('.', '');
+  const range = a.getMonth() === b.getMonth() ? `${a.getDate()} al ${b.getDate()} ${mon(b)}` : `${a.getDate()} ${mon(a)} al ${b.getDate()} ${mon(b)}`;
+  const mins = Math.round(state.ms / 60000), time = mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60} min`;
+  const slide = p => `<div class="slide"><i style="--p:${p}"></i></div>`, long = d => d.toLocaleDateString('es', { weekday: 'long' });
+  mount(view, `<section class="page stats"><header class="sthd"><a class="round" href="#perfil" aria-label="Volver al perfil">${icon('arrow-left')}</a><span class="range">${icon('calendar-blank')}${range}</span></header>
+    <h1>Tu <mark>progreso</mark></h1>
+    <dl class="tiles"><div class="lil"><span>${icon('game-controller')}</span><dd>${num(sum('rounds'))}</dd><dt>Partidas</dt></div><div class="pin"><span>${icon('fire')}</span><dd>${num(state.bestStreak)}</dd><dt>Mejor racha</dt></div><div class="yel"><span>${icon('calendar-blank')}</span><dd>${dayStreak()}</dd><dt>Días seguidos</dt></div></dl>
+    <div class="stgrid"><section class="box"><header><span class="gre">${icon('target')}</span><div><h2>Aciertos</h2><p>${asked ? `${num(hit)} de ${num(asked)} preguntas` : 'Aún sin preguntas'}</p></div><strong>${pct} %</strong></header>${slide(pct / 100)}</section>
+    <section class="box"><header><span class="yel">${icon('clock')}</span><div><h2>Puntos de la semana</h2><p>${diff === null ? `${num(week)} esta semana` : `${icon(diff < 0 ? 'trend-down' : 'trend-up')}${diff < 0 ? '−' : '+'}${Math.abs(diff)} % frente a la anterior`}</p></div></header>
+      <div class="bars" role="group" aria-label="Puntos por día">${days.map((d, i) => `<button data-do="day" data-v="${i}" aria-pressed="${i === today}" aria-label="${long(d.d)}, ${num(d.pts)} puntos"><span class="col"><i style="--h:${d.pts / max};--i:${i}"><em>${num(d.pts)}</em></i></span><small>${d.d.toLocaleDateString('es', { weekday: 'short' }).replace('.', '')}</small></button>`).join('')}</div></section>
+    <section class="box"><header><span class="lil">${icon('game-controller')}</span><div><h2>Por juego</h2><p>${time} jugando</p></div></header><ul class="per">${gs.map(([k, g]) => { const p = k === 'sudoku' ? null : g.answered ? g.correct / g.answered : 0; return `<li>${img(GAMES[k].card, 128)}<div><p><b>${GAMES[k].name}</b><span>${k === 'sudoku' ? `${state.count.sudoku} resueltos` : g.answered ? `${Math.round(p * 100)} % de aciertos` : 'Sin jugar'}</span></p>${slide(p ?? (g.rounds ? state.count.sudoku / g.rounds : 0))}<small>Nivel ${state.levels[k]} de ${TOP}</small></div></li>`; }).join('')}</ul></section></div></section>`,
+  { day: v => $$('.bars button', view).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)) });
+}
+
+/* ---------- logros ---------- */
+function awards() {
+  const got = ACHIEVEMENTS.filter(a => state.ach[a.id]).length;
+  mount(view, `<section class="page awards"><header><a class="round" href="#perfil" aria-label="Volver al perfil">${icon('arrow-left')}</a><h1>Logros</h1><p class="lime">${got} de ${ACHIEVEMENTS.length}</p></header>
+    <ul class="achs">${ACHIEVEMENTS.map((a, i) => { const ok = state.ach[a.id], n = Math.min(a.goal, a.now()), [c1, c2] = paintOf(i); return `<li style="--i:${i}"><button class="${ok ? 'ok' : ''}" style="--c1:${c1};--c2:${c2}" data-do="see" data-v="${i}" aria-label="${a.name}. ${a.desc}. ${ok ? 'Conseguido, ver la animación' : `Llevas ${n} de ${a.goal}`}">${img('logro:' + a.id, 224)}<b>${a.name}</b>${ok ? `<em class="see">${icon('play')}Ver</em>` : `<span class="goal"><i style="transform:scaleX(${n / a.goal})"></i></span><em>${n} / ${a.goal}</em>`}</button></li>`; }).join('')}</ul></section>`,
+  { see: v => achieve(ACHIEVEMENTS[v]) });
 }
 async function install() {
   if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; return; }
@@ -296,7 +310,7 @@ let booted = false;
 const again = async () => { if (net.kind === 'local') { net = await connect(); } if (net.kind !== 'local') { await sync(); refreshInbox(); } };
 addEventListener('online', again);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && booted) again(); });
-document.fonts?.load('800 40px Figtree').catch(() => {}).finally(() => { if (location.hash === '#jugar') history.replaceState(null, '', '#inicio'); route(); });
+Promise.all([document.fonts?.load('800 40px Figtree'), document.fonts?.load('40px Modak')]).catch(() => {}).finally(() => { if (location.hash === '#jugar') history.replaceState(null, '', '#inicio'); route(); });
 connect().then(async n => {
   net = n; booted = true;
   if (net.load) { try { if (adopt(await net.load()) && current === 'inicio') route(); } catch { /* se queda lo local */ } }

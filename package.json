@@ -4,7 +4,9 @@
   "private": true,
   "description": "PWA de minijuegos: banderas, trivia, mates, sudoku y retos entre jugadores",
   "type": "module",
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
@@ -13,6 +15,7 @@
   },
   "devDependencies": {
     "@fontsource-variable/figtree": "^5.2.0",
+    "@fontsource/modak": "^6.0.0",
     "@phosphor-icons/core": "^2.1.1",
     "esbuild": "^0.25.0",
     "flag-icons": "^7.5.0",

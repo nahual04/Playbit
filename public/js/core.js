@@ -25,21 +25,33 @@ export function rng(seed) {
 export const newSeed = () => Math.random().toString(36).slice(2, 10);
 
 /* ---------- niveles y puntos ---------- */
-export const levelStart = n => 50 * (n - 1) * n; // 0, 100, 300, 600, 1000...
-export const levelOf = pts => Math.floor((1 + Math.sqrt(1 + (4 * Math.max(0, pts)) / 50)) / 2 + 1e-9);
+const STEP = 250;
+export const levelStart = n => STEP * (n - 1) * n; // 0, 500, 1500, 3000, 5000...
+export const levelOf = pts => Math.floor((1 + Math.sqrt(1 + (4 * Math.max(0, pts)) / STEP)) / 2 + 1e-9);
 export function levelInfo(pts) {
   const level = levelOf(pts), from = levelStart(level), to = levelStart(level + 1);
   return { level, from, to, into: pts - from, need: to - from, pct: (pts - from) / (to - from) };
 }
-export const DIFF = { 1: 'Fácil', 2: 'Medio', 3: 'Difícil' };
-const BASE = { 1: 10, 2: 20, 3: 30 };
-const MULT = { swipe: 0.5, choice: 1, voice: 1.5, write: 1.5 };
-export const pointsFor = (diff, mode = 'choice') => BASE[diff] * (MULT[mode] ?? 1);
-export const ROUND_LEN = 10;
-export const VERSUS_BONUS = 50;
 
-/** Dificultad de cada pregunta: fija, o creciente si se elige "mixta" (0). */
-export const ladder = (diff, n = ROUND_LEN) => Array.from({ length: n }, (_, i) => diff || (i < n * 0.4 ? 1 : i < n * 0.7 ? 2 : 3));
+/* ---------- niveles de cada juego: 1 (fácil) a 10 (difícil) ---------- */
+export const TOP = 10, LIVES = 3, ROUND_LEN = 10, VERSUS_BONUS = 50;
+const MULT = { swipe: 0.6, choice: 1, voice: 1.6, write: 1.4 };
+export const pointsFor = (level, mode = 'choice') => Math.round((10 + (level - 1) * 5) * (MULT[mode] ?? 1));
+/** Reparto de preguntas fáciles, medias y difíciles (1-3) de un nivel, de menos a más. */
+export function ladder(level, n = ROUND_LEN) {
+  const t = 1 + (2 * (level - 1)) / (TOP - 1), low = Math.floor(t), hi = Math.round((t - low) * n);
+  return Array.from({ length: n }, (_, i) => (i < n - hi ? low : low + 1));
+}
+/** Segundos para responder: aprietan al subir de nivel; hablar y escribir llevan más. */
+export function secondsFor(q, level) {
+  const k = level - 1;
+  if (q.kind === 'flag') return Math.round(16 - k * 0.8 + (q.mode === 'voice' ? 8 : 0));
+  if (q.kind === 'trivia') return 22 - k;
+  return Math.round({ 1: 15, 2: 24, 3: 38 }[q.diff] - k * 0.5 + (q.mode === 'write' ? 5 : 0));
+}
+/** Los retos creados con la primera versión guardaban dificultad en lugar de nivel. */
+export const cfgLevel = c => Math.min(TOP, Math.max(1, c?.level ?? { 1: 2, 2: 5, 3: 9 }[c?.diff] ?? 5));
+export const starsFor = lost => Math.max(1, 3 - lost);
 
 /* ---------- texto ---------- */
 export const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -76,11 +88,14 @@ export function heardCountries(text) {
 }
 export const saidCountry = (texts, code) => texts.some(t => heardCountries(t).some(c => c === code || (twins(c, code))));
 
-function flagQuestions(r, { mode = 'choice', diff = 0, region = '' }) {
-  const pool = COUNTRIES.filter(c => !region || c.region === region);
+/** Reparte los tipos de pregunta en la ronda y los mezcla. */
+const deal = (r, kinds) => r.shuffle(Array.from({ length: ROUND_LEN }, (_, i) => kinds[i % kinds.length]));
+
+function flagQuestions(r, level) {
+  const pool = COUNTRIES, modes = deal(r, ['choice', 'swipe', 'voice']);
   const used = new Set();
-  return ladder(diff).map(d => {
-    // Si la región no tiene suficientes de ese nivel, se toma el nivel más cercano
+  return ladder(level).map((d, i) => {
+    const mode = modes[i];
     const free = pool.filter(c => !used.has(c.code));
     const near = Math.min(...free.map(c => Math.abs(c.tier - d)));
     const c = r.pick(free.filter(c => Math.abs(c.tier - d) === near));
@@ -96,12 +111,14 @@ function flagQuestions(r, { mode = 'choice', diff = 0, region = '' }) {
 }
 
 /* ---------- trivia ---------- */
-function triviaQuestions(r, { diff = 0, cat = '' }) {
-  const pool = r.shuffle(TRIVIA.filter(q => !cat || q.cat === cat));
-  return ladder(diff).map(d => {
-    pool.sort((a, b) => Math.abs(a.diff - d) - Math.abs(b.diff - d)); // orden estable: conserva la mezcla
-    const q = pool.shift();
-    return { kind: 'trivia', mode: 'choice', diff: q.diff, cat: q.cat, q: q.q, answer: q.answer, options: r.shuffle(q.options) };
+function triviaQuestions(r, level) {
+  const pool = r.shuffle(TRIVIA), last = { cat: '' };
+  return ladder(level).map(d => {
+    // Del nivel pedido y, si se puede, de un tema distinto al anterior
+    const cost = q => Math.abs(q.diff - d) * 2 + (q.cat === last.cat);
+    pool.sort((a, b) => cost(a) - cost(b));
+    const q = pool.shift(); last.cat = q.cat;
+    return { kind: 'trivia', mode: 'choice', diff: q.diff, cat: q.cat, pic: q.pic, q: q.q, answer: q.answer, options: r.shuffle(q.options) };
   });
 }
 
@@ -129,9 +146,10 @@ export function mathProblem(r, d, op) {
   }
   return { op, text, answer: ans };
 }
-function mathQuestions(r, { mode = 'choice', diff = 0, op = '' }) {
-  const seen = new Set();
-  return ladder(diff).map(d => {
+function mathQuestions(r, level) {
+  const seen = new Set(), modes = deal(r, ['choice', 'write']), ops = deal(r, Object.keys(OPS));
+  return ladder(level).map((d, i) => {
+    const mode = modes[i], op = ops[i];
     let p; do p = mathProblem(r, d, op); while (seen.has(p.text));
     seen.add(p.text);
     const q = { kind: 'math', mode, diff: d, op: p.op, q: p.text, answer: String(p.answer) };
@@ -147,18 +165,18 @@ function mathQuestions(r, { mode = 'choice', diff = 0, op = '' }) {
 
 export function makeRound(game, cfg, seed) {
   const r = rng(`${game}:${seed}`);
-  return { flags: flagQuestions, trivia: triviaQuestions, math: mathQuestions }[game](r, cfg);
+  return { flags: flagQuestions, trivia: triviaQuestions, math: mathQuestions }[game](r, cfgLevel(cfg));
 }
 
 /* ---------- sudoku ---------- */
 // n = lado, bh × bw = tamaño de cada caja
 export const SIZES = { 4: { n: 4, bh: 2, bw: 2 }, 6: { n: 6, bh: 2, bw: 3 }, 9: { n: 9, bh: 3, bw: 3 } };
+// [lado, pistas iniciales, puntos, segundos]
 const LEVELS = [
-  [4, 10, 40], [4, 8, 50], [4, 6, 60], [6, 24, 80], [6, 20, 100], [6, 16, 120],
-  [9, 46, 150], [9, 42, 180], [9, 38, 210], [9, 35, 240], [9, 32, 270], [9, 30, 300], [9, 28, 350],
+  [4, 10, 60, 180], [4, 7, 90, 180], [6, 24, 130, 360], [6, 20, 170, 420], [6, 16, 210, 540],
+  [9, 46, 270, 900], [9, 40, 330, 1080], [9, 35, 400, 1320], [9, 31, 480, 1500], [9, 28, 580, 1800],
 ];
-export const sudokuLevel = lv => { const [size, clues, points] = LEVELS[Math.min(lv, LEVELS.length) - 1]; return { level: lv, size, clues, points }; };
-export const SUDOKU_TIERS = LEVELS.length;
+export const sudokuLevel = lv => { const [size, clues, points, secs] = LEVELS[Math.min(lv, TOP) - 1]; return { level: lv, size, clues, points, secs }; };
 
 const popcount = m => { let c = 0; while (m) { m &= m - 1; c++; } return c; };
 function solver({ n, bh, bw }) {
@@ -206,8 +224,8 @@ export function makeSudoku({ size, clues }, seed) {
   return { size, puzzle, solution };
 }
 
-/** Premio de un sudoku: cada error resta 5 % y cada pista 15 %, con un mínimo del 40 %. */
-export const sudokuScore = (points, errors, hints) => Math.round(points * Math.max(0.4, 1 - errors * 0.05 - hints * 0.15));
+/** Premio de un sudoku: cada error resta 10 % y cada pista 15 %, con un mínimo del 40 %. */
+export const sudokuScore = (points, errors, hints) => Math.round(points * Math.max(0.4, 1 - errors * 0.1 - hints * 0.15));
 
 /* ---------- versus ---------- */
 /** >0 si a gana: primero puntos, luego tiempo. */

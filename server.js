@@ -11,7 +11,7 @@ import { levelOf, weekKey } from './public/js/core.js';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 const GAMES = ['flags', 'trivia', 'math', 'sudoku'];
-const MAX_ROUND = 450; // 10 preguntas difíciles por voz: 10 × 45
+const MAX_ROUND = 900; // techo de una ronda perfecta del nivel 10
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 class Bad extends Error { constructor(status, msg) { super(msg); this.status = status; } }
@@ -58,11 +58,7 @@ export function createApp({ dbFile = ':memory:', rateLimit = 240 } = {}) {
   };
   const cleanCfg = (game, cfg) => {
     if (!GAMES.includes(game) || typeof cfg !== 'object' || !cfg) throw new Bad(400, 'Reto no válido');
-    const o = {};
-    for (const k of ['mode', 'region', 'cat', 'op']) if (cfg[k] !== undefined) o[k] = String(cfg[k]).slice(0, 12);
-    if (cfg.diff !== undefined) o.diff = int(cfg.diff, 0, 3);
-    if (cfg.level !== undefined) o.level = int(cfg.level, 1, 13);
-    return o;
+    return { level: int(cfg.level, 1, 10) };
   };
 
   const routes = {

@@ -5,27 +5,31 @@ import { TRIVIA } from '../public/js/trivia.js';
 import { COUNTRIES } from '../public/js/countries.js';
 
 test('niveles: empieza en 1 y los límites cuadran', () => {
-  assert.equal(c.levelOf(0), 1); assert.equal(c.levelOf(99), 1); assert.equal(c.levelOf(100), 2);
+  assert.equal(c.levelOf(0), 1); assert.equal(c.levelOf(499), 1); assert.equal(c.levelOf(500), 2);
   for (let n = 1; n < 60; n++) { assert.equal(c.levelOf(c.levelStart(n)), n); assert.equal(c.levelOf(c.levelStart(n + 1) - 1), n); }
 });
-test('más dificultad da más puntos', () => {
-  for (const m of ['swipe', 'choice', 'voice', 'write']) assert.ok(c.pointsFor(1, m) < c.pointsFor(2, m) && c.pointsFor(2, m) < c.pointsFor(3, m));
+test('más nivel da más puntos y menos tiempo, y cabe en el tope del servidor', () => {
+  for (const m of ['swipe', 'choice', 'voice', 'write']) for (let l = 1; l < c.TOP; l++) assert.ok(c.pointsFor(l, m) < c.pointsFor(l + 1, m));
+  for (const mode of ['choice', 'voice']) assert.ok(c.secondsFor({ kind: 'flag', mode }, 10) < c.secondsFor({ kind: 'flag', mode }, 1));
+  assert.ok(c.pointsFor(10, 'voice') * 10 <= 900);
+  assert.deepEqual(c.ladder(1), Array(10).fill(1)); assert.deepEqual(c.ladder(10), Array(10).fill(3));
 });
-test('misma semilla, misma ronda; la respuesta siempre está y no hay repetidos', () => {
-  const cfgs = [];
-  for (const diff of [0, 1, 2, 3]) {
-    for (const mode of ['swipe', 'choice', 'voice']) for (const region of ['', ...c.REGIONS]) cfgs.push(['flags', { mode, diff, region }]);
-    for (const cat of ['', 'ciencia', 'historia', 'geografia', 'arte', 'deporte', 'naturaleza']) cfgs.push(['trivia', { diff, cat }]);
-    for (const mode of ['choice', 'write']) for (const op of ['', ...Object.keys(c.OPS)]) cfgs.push(['math', { mode, diff, op }]);
-  }
-  for (const [g, cfg] of cfgs) for (let s = 0; s < 15; s++) {
-    const a = c.makeRound(g, cfg, s);
-    assert.deepEqual(a, c.makeRound(g, cfg, s));
+test('cada ronda: reproducible, sin repetidos y con todos los tipos mezclados', () => {
+  for (const g of ['flags', 'trivia', 'math']) for (let level = 1; level <= c.TOP; level++) for (let s = 0; s < 40; s++) {
+    const a = c.makeRound(g, { level }, s), kinds = k => new Set(a.map(q => q[k])).size;
+    assert.deepEqual(a, c.makeRound(g, { level }, s));
     assert.equal(a.length, 10);
     assert.equal(new Set(a.map(q => q.code || q.q)).size, 10);
-    for (const q of a) if (q.options) { assert.ok(q.options.includes(q.answer)); assert.equal(new Set(q.options).size, q.options.length); }
-    for (const q of a) if (q.mode === 'swipe') assert.equal(q.shown === q.answer, q.truth);
+    if (g === 'flags') assert.equal(kinds('mode'), 3);
+    if (g === 'math') { assert.equal(kinds('mode'), 2); assert.equal(kinds('op'), 4); }
+    if (g === 'trivia') assert.ok(kinds('cat') >= 4);
+    for (const q of a) {
+      if (q.options) { assert.ok(q.options.includes(q.answer)); assert.equal(new Set(q.options).size, q.options.length); }
+      if (q.mode === 'swipe') assert.equal(q.shown === q.answer, q.truth);
+      assert.ok(c.secondsFor(q, level) >= 8);
+    }
   }
+  assert.equal(c.makeRound('flags', { mode: 'choice', diff: 0, region: '' }, 'viejo').length, 10); // reto de la versión anterior
 });
 test('el resultado de cada operación es correcto y entero', () => {
   const r = c.rng('m');
@@ -49,7 +53,7 @@ test('voz: reconoce cada país por su nombre y no confunde parecidos', () => {
 });
 test('sudoku: solución única en todos los niveles y dificultad creciente', () => {
   let prev = 0;
-  for (let lv = 1; lv <= c.SUDOKU_TIERS; lv++) {
+  for (let lv = 1; lv <= c.TOP; lv++) {
     const L = c.sudokuLevel(lv);
     assert.ok(L.points > prev); prev = L.points;
     for (let s = 0; s < 4; s++) {

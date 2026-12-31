@@ -1,0 +1,63 @@
+// Sonido sintetizado (sin archivos) y efectos visuales reutilizables.
+import { state } from './store.js';
+
+export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- sonido: [frecuencia, inicio, duración, onda, volumen, frecuencia final] ---------- */
+let ac;
+const arp = (fs, step, len, w = 'triangle', v = 0.13) => fs.map((f, i) => [f, i * step, len, w, v]);
+const NOTES = {
+  tap: [[620, 0, 0.06, 'sine', 0.09, 880]],
+  key: [[440, 0, 0.05, 'triangle', 0.1, 520]],
+  go: [[330, 0, 0.16, 'triangle', 0.11, 880], [990, 0.12, 0.12, 'sine', 0.07]],
+  whoosh: [[260, 0, 0.18, 'sine', 0.08, 760]],
+  ok: [[660, 0, 0.1, 'triangle', 0.13], [990, 0.08, 0.16, 'triangle', 0.13], [1320, 0.16, 0.2, 'sine', 0.08]],
+  no: [[240, 0, 0.18, 'sawtooth', 0.06, 170], [170, 0.13, 0.24, 'triangle', 0.13, 110]],
+  tick: [[1150, 0, 0.04, 'square', 0.035]],
+  star: [[880, 0, 0.12, 'triangle', 0.12, 1320], [1760, 0.07, 0.2, 'sine', 0.06]],
+  win: [...arp([523, 659, 784, 1047], 0.1, 0.2), [1319, 0.42, 0.5, 'triangle', 0.12], [659, 0.42, 0.5, 'sine', 0.08]],
+  lose: [[440, 0, 0.2, 'triangle', 0.12], [370, 0.18, 0.2, 'triangle', 0.12], [294, 0.36, 0.45, 'triangle', 0.12, 262]],
+  level: [...arp([392, 523, 659, 784], 0.09, 0.14, 'square', 0.045), ...arp([392, 523, 659, 784], 0.09, 0.18), [1047, 0.42, 0.7, 'triangle', 0.14], [1319, 0.42, 0.7, 'triangle', 0.09], [1568, 0.55, 0.8, 'sine', 0.09], [131, 0.42, 0.6, 'sine', 0.16]],
+  award: [...arp([784, 988, 1175, 1568], 0.08, 0.22, 'sine', 0.12), [2093, 0.36, 0.6, 'sine', 0.07], [1568, 0.36, 0.6, 'triangle', 0.08]],
+};
+export function sound(n) {
+  if (!state.sound) return;
+  try {
+    ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
+    for (const [f, at, len, wave, vol, to] of NOTES[n]) {
+      const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
+      o.type = wave; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + len);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len + 0.02);
+    }
+  } catch { /* sin audio */ }
+  if (n === 'no') navigator.vibrate?.(60);
+}
+// Todos los botones y enlaces suenan; los que ya tienen sonido propio se excluyen
+const OWN = '.opt,.tf button,.pad button,.keys button,.c,.lvc,.achs button,.party *,[data-do=go],[data-do=hint]';
+document.addEventListener('click', e => { const b = e.target.closest?.('button,a[href]'); if (b && !b.disabled && !b.matches(OWN)) sound('tap'); }, true);
+
+/* ---------- efectos ---------- */
+const CONFETTI = ['#ffd21f', '#ff5a8a', '#4be3c1', '#c9f73a', '#5cc8ff', '#ffffff', '#ff8a3c'];
+/** Estallido de confeti desde un punto del elemento (en proporción 0-1). */
+export function burst(host, { n = 44, x = 0.5, y = 0.4, power = 1, delay = 0 } = {}) {
+  if (calm() || !host?.isConnected) return;
+  const box = document.createElement('div'); box.className = 'confetti'; box.setAttribute('aria-hidden', 'true');
+  box.style.left = x * 100 + '%'; box.style.top = y * 100 + '%'; host.append(box);
+  let last;
+  for (let i = 0; i < n; i++) {
+    const p = document.createElement('i'), a = Math.random() * Math.PI * 2, r = (90 + Math.random() * 230) * power, dx = Math.cos(a) * r, dy = Math.sin(a) * r * 0.8 - 90 * power, s = 7 + Math.random() * 9;
+    p.style.cssText = `width:${s}px;height:${s * (Math.random() < 0.5 ? 0.45 : 1)}px;background:${CONFETTI[i % 7]};border-radius:${i % 3 ? 2 : 50}${i % 3 ? 'px' : '%'}`;
+    box.append(p);
+    last = p.animate([{ transform: 'translate(0,0) scale(.2)', opacity: 1 }, { transform: `translate(${dx}px,${dy}px) rotate(${Math.random() * 500 - 250}deg)`, opacity: 1, offset: 0.35, easing: 'cubic-bezier(.4,0,.8,.6)' }, { transform: `translate(${dx * 1.15}px,${dy + 340 * power}px) rotate(${Math.random() * 1200 - 600}deg)`, opacity: 0 }],
+      { duration: 1500 + Math.random() * 900, delay, easing: 'cubic-bezier(.1,.8,.3,1)', fill: 'both' });
+  }
+  setTimeout(() => box.remove(), 2600 + delay);
+}
+/** Cuenta desde `from` hasta `to` en el texto de un elemento. */
+export function countUp(el, to, { from = 0, ms = 900, fmt = String } = {}) {
+  if (!el) return; if (calm() || from === to) { el.textContent = fmt(to); return; }
+  const t0 = performance.now(); el.textContent = fmt(from);
+  const step = t => { const k = Math.max(0, Math.min(1, (t - t0) / ms)); el.textContent = fmt(Math.round(from + (to - from) * (1 - (1 - k) ** 3))); if (k < 1 && el.isConnected) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}

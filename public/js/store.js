@@ -1,5 +1,5 @@
 // Progreso del jugador: se guarda en el dispositivo y se sincroniza cuando hay conexión.
-import { levelOf, weekKey, newSeed, compareResults, VERSUS_BONUS, SUDOKU_TIERS } from './core.js';
+import { levelOf, weekKey, newSeed, compareResults, VERSUS_BONUS, TOP } from './core.js';
 import { TROPHIES, AVATARS } from './models.js';
 
 const KEY = 'playbit:v1';
@@ -9,18 +9,20 @@ const fresh = () => ({
   games: { flags: game(), trivia: game(), math: game(), sudoku: game() },
   count: { hardFlags: 0, voice: 0, swipePerfect: 0, triviaPerfect: 0, hardMath: 0, sudoku: 0, sudoku9: 0, sent: 0, wins: 0, losses: 0 },
   streak: 0, bestStreak: 0, days: {}, weeks: {}, ms: 0,
-  sudokuLevel: 1, sudokuSave: null, ach: {}, shelf: Array(6).fill(null), last: {}, vs: {}, seenVs: {}, sound: true, queue: [],
+  v: 2, levels: { flags: 1, trivia: 1, math: 1, sudoku: 1 }, stars: { flags: {}, trivia: {}, math: {}, sudoku: {} }, sudokuSave: null, ach: {}, shelf: Array(6).fill(null), vs: {}, seenVs: {}, sound: true, queue: [],
 });
 const merge = (a, b) => { // completa partidas guardadas con versiones anteriores
   const o = { ...a };
   for (const k in b) o[k] = b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) && a[k] && typeof a[k] === 'object' ? merge(a[k], b[k]) : b[k];
   return o;
 };
+/** Pasa a 10 niveles por juego las partidas guardadas con la primera versión. */
+const upgrade = s => { if (s && !s.v) { s.v = 2; s.levels = { flags: 1, trivia: 1, math: 1, sudoku: Math.min(TOP, s.sudokuLevel || 1) }; s.sudokuSave = null; } return s; };
 let saved = null;
 try { saved = JSON.parse(localStorage.getItem(KEY)); } catch { /* sin almacenamiento */ }
-export const state = merge(fresh(), saved || {});
+export const state = merge(fresh(), upgrade(saved) || {});
 export function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* sin almacenamiento */ } }
-export function adopt(remote) { if (remote && remote.points > state.points) { const q = state.queue; Object.assign(state, merge(fresh(), remote)); state.queue = q; save(); return true; } return false; }
+export function adopt(remote) { if (remote && remote.points > state.points) { const q = state.queue; Object.assign(state, merge(fresh(), upgrade(remote))); state.queue = q; save(); return true; } return false; }
 
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export function dayStreak() {
@@ -29,7 +31,8 @@ export function dayStreak() {
   while (dayKey(d) in state.days) { n++; d.setDate(d.getDate() - 1); }
   return n;
 }
-export const lastDays = n => Array.from({ length: n }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (n - 1 - i)); return { d, pts: state.days[dayKey(d)] || 0 }; });
+/** Los 7 días (lunes a domingo) de la semana actual, o de una anterior con back = 1, 2... */
+export const weekDays = (back = 0) => Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + i - back * 7); return { d, pts: state.days[dayKey(d)] || 0 }; });
 
 const G = k => state.games[k], C = () => state.count;
 // [id, título, qué hay que hacer, progreso actual, meta]
@@ -38,12 +41,12 @@ export const ACHIEVEMENTS = [
   ['todos', 'Multijuego', 'Prueba los cuatro juegos', () => Object.values(state.games).filter(g => g.rounds).length, 4],
   ['banderas50', 'Trotamundos', 'Acierta 50 banderas', () => G('flags').correct, 50],
   ['banderasDificil', 'Cartógrafo', 'Acierta 10 banderas difíciles', () => C().hardFlags, 10],
-  ['voz', 'Buena voz', 'Acierta 10 banderas en el modo de voz', () => C().voice, 10],
-  ['swipe', 'Pulso firme', 'Ronda perfecta de verdadero o falso', () => C().swipePerfect, 1],
+  ['voz', 'Buena voz', 'Acierta 10 banderas diciendo o escribiendo el país', () => C().voice, 10],
+  ['swipe', 'Pulso firme', 'Termina una ronda de banderas sin fallos', () => C().swipePerfect, 1],
   ['trivia50', 'Curioso', 'Acierta 50 preguntas de trivia', () => G('trivia').correct, 50],
-  ['triviaPerfecta', 'Enciclopedia', 'Ronda perfecta de trivia', () => C().triviaPerfect, 1],
+  ['triviaPerfecta', 'Enciclopedia', 'Termina una ronda de trivia sin fallos', () => C().triviaPerfect, 1],
   ['mates100', 'Calculadora', 'Resuelve 100 operaciones', () => G('math').correct, 100],
-  ['matesDificil', 'Mente rápida', 'Ronda perfecta de mates en difícil', () => C().hardMath, 1],
+  ['matesDificil', 'Mente rápida', 'Ronda de mates sin fallos en el nivel 7 o más', () => C().hardMath, 1],
   ['sudoku1', 'Primera cuadrícula', 'Completa un sudoku', () => C().sudoku, 1],
   ['sudoku9', 'Nueve por nueve', 'Completa un sudoku de 9 × 9', () => C().sudoku9, 1],
   ['sudoku10', 'Maestro sudoku', 'Completa 10 sudokus', () => C().sudoku, 10],
@@ -52,7 +55,7 @@ export const ACHIEVEMENTS = [
   ['reto', 'Retador', 'Envía tu primer reto', () => C().sent, 1],
   ['victoria', 'Victoria', 'Gana un reto', () => C().wins, 1],
   ['repisa', 'Coleccionista', 'Coloca 3 trofeos en tu repisa', () => state.shelf.filter(Boolean).length, 3],
-].map(([id, name, desc, now, goal]) => ({ id, name, desc, now, goal }));
+].map(([id, name, desc, now, goal], i) => ({ i, id, name, desc, now, goal }));
 
 export function checkAchievements() {
   const got = ACHIEVEMENTS.filter(a => !state.ach[a.id] && a.now() >= a.goal);
@@ -76,22 +79,27 @@ function addPoints(gameId, points) {
   };
 }
 
-/** Anota una partida terminada. log = [{ diff, ok, points }] (una entrada por pregunta). */
-export function record({ game: id, cfg, points, correct, total, ms, log = [], sudoku }) {
+/** Anota una partida terminada. log = [{ diff, ok, points, mode }] (una entrada por pregunta). Completarla abre el nivel siguiente. */
+export function record({ game: id, level, versus, points, correct, total, ms, log = [], sudoku, done, stars = 0 }) {
   const g = G(id), c = C(), perfect = correct === total && total >= 10;
-  g.rounds++; g.answered += total; g.correct += correct; g.points += points; state.ms += ms;
+  let opened = 0;
+  if (done && !versus) {
+    state.stars[id][level] = Math.max(stars, state.stars[id][level] || 0);
+    if (level === state.levels[id] && level < TOP) opened = state.levels[id] = level + 1;
+  }
+  g.rounds++; g.answered += log.length; g.correct += correct; g.points += points; state.ms += ms;
   for (const a of log) { state.streak = a.ok ? state.streak + 1 : 0; state.bestStreak = Math.max(state.bestStreak, state.streak); }
   if (id === 'flags') {
     c.hardFlags += log.filter(a => a.ok && a.diff === 3).length;
-    if (cfg.mode === 'voice') c.voice += correct;
-    if (cfg.mode === 'swipe' && perfect) c.swipePerfect++;
+    c.voice += log.filter(a => a.ok && a.mode === 'voice').length;
+    if (perfect) c.swipePerfect++;
   }
   if (id === 'trivia' && perfect) c.triviaPerfect++;
-  if (id === 'math' && perfect && cfg.diff === 3) c.hardMath++;
-  if (id === 'sudoku' && correct) { c.sudoku++; if (sudoku.size === 9) c.sudoku9++; if (sudoku.level === state.sudokuLevel) state.sudokuLevel = Math.min(SUDOKU_TIERS, sudoku.level + 1); }
+  if (id === 'math' && perfect && level >= 7) c.hardMath++;
+  if (id === 'sudoku' && correct) { c.sudoku++; if (sudoku.size === 9) c.sudoku9++; }
   const up = addPoints(id, points);
   save();
-  return { ...up, achievements: checkAchievements() };
+  return { ...up, opened, achievements: checkAchievements() };
 }
 
 /** Resuelve los retos en los que ya jugaste tú y al menos un rival. Devuelve los recién decididos. */

@@ -1,7 +1,8 @@
 // Piezas de interfaz compartidas
 import { ICONS } from './icons.js';
-import { state } from './store.js';
+import { calm } from './fx.js';
 import { paint, animate } from './stage.js';
+export { calm, sound, burst, countUp } from './fx.js';
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -12,7 +13,6 @@ export const canvas = (m, o, cls = '') => `<canvas class="${cls}" data-live="${e
 export const num = n => Number(n || 0).toLocaleString('es', { useGrouping: 'always' });
 export const clock = ms => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 export const wait = ms => new Promise(r => setTimeout(r, ms));
-export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Pone HTML en un elemento, pinta sus modelos 3D y conecta los clics de [data-do]. */
 export function mount(el, html, acts = {}) {
@@ -44,23 +44,6 @@ export function sheet(html, acts = {}, { cls = '', label = 'Opciones', onclose }
   w.addEventListener('click', e => { if (e.target === w || e.target.closest('[data-do=close]')) close(); });
   $('#layer').append(w); mount(inner, html, acts); box.focus({ preventScroll: true });
   return { close, el: inner, set: h => mount(inner, h, acts) };
-}
-
-/* ---------- sonido ---------- */
-let ac;
-const NOTES = { ok: [[660, 0, 0.09], [990, 0.08, 0.14]], no: [[220, 0, 0.16], [165, 0.1, 0.2]], tap: [[520, 0, 0.04]], win: [[523, 0, 0.12], [659, 0.1, 0.12], [784, 0.2, 0.12], [1047, 0.3, 0.3]] };
-export function sound(n) {
-  if (!state.sound) return;
-  try {
-    ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
-    for (const [f, at, len] of NOTES[n]) {
-      const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
-      o.type = n === 'no' ? 'triangle' : 'sine'; o.frequency.value = f;
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.12, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + len);
-      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len + 0.02);
-    }
-  } catch { /* sin audio */ }
-  if (n === 'no') navigator.vibrate?.(60);
 }
 
 export async function copy(text) {
