@@ -5,7 +5,7 @@ import * as c from '../public/js/core.js';
 import { TRIVIA } from '../public/js/trivia.js';
 import { ITEMS, memoryLevel, memoryScore, memoryStars, memoryCosts } from '../public/js/kids.js';
 import { HANG, plain, isLetter, hangPoints } from '../public/js/frases.js';
-import { makeSquad, makeWorld, FOES, airStars } from '../public/js/squad.js';
+import { makeSquad, makeWorld, FOES, airStars, GUN_TIME, GUN_TOP } from '../public/js/squad.js';
 import { makeRoad, makeCop, LANES, speedAt, rateOf, lenOf, driveStars, MAX } from '../public/js/road.js';
 import { COUNTRIES } from '../public/js/countries.js';
 
@@ -152,6 +152,8 @@ test('Escuadrón: mismas oleadas para la misma semilla y cada vez más enemigos'
   for (const k in FOES) { const f = l.filter(o => o.type === k); assert.ok(f.length, k); assert.ok(f[0].t >= FOES[k].from); } assert.ok(l.every(o => Math.abs(o.x) <= 1.2));
   const B = { x: 9.5, top: -19, bot: 19 }, run = () => { const w = makeWorld('y', B); let i = 0; while (!w.over && w.t < 300) w.tick(1 / 60, { x: Math.sin(i++ / 70) * 7, z: 12 }); return w; }, w = run();
   assert.ok(w.over && w.kills > 5 && w.lives === 0); assert.equal(run().t, w.t); assert.deepEqual([0, 30, 75, 150].map(airStars), [0, 1, 2, 3]);
+  const g = makeWorld('z', B), tick = s => { for (let i = 0; i < s * 60; i++) { g.safe = 9; g.items = []; g.tick(1 / 60, null); } }; g.gun = GUN_TOP; g.boost = GUN_TIME; tick(GUN_TIME - 0.5); assert.equal(g.gun, GUN_TOP); tick(1); assert.equal(g.gun, GUN_TOP - 1); tick(GUN_TIME * GUN_TOP); assert.equal(g.gun, 1);
+  const d = Array.from({ length: 40 }, (_, i) => makeSquad(i).until(180)).flat().filter(o => o.drop), many = k => d.filter(o => o.drop === k).length; assert.ok(many('vida') > 0 && many('vida') < many('escudo') && many('escudo') < many('mejora'));
 });
 
 test('parejas: solo cuesta una oportunidad el fallo que se podía evitar', () => {

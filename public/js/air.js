@@ -1,7 +1,7 @@
 // Escuadrón: combate aéreo sin fin en 3D. squad.js lleva la simulación; aquí se dibuja y se maneja.
 import * as T from '../vendor/three-2.js';
 import { guard, rest } from './stage.js';
-import { makeWorld, airStars, MAX_AIR, MAX_MARK } from './squad.js';
+import { makeWorld, airStars, MAX_AIR, MAX_MARK, GUN_TIME } from './squad.js';
 import { craft, prize, seaTile, cloud, TILE, TILES } from './aircraft.js';
 import { makeSparks, rand } from './sparks.js';
 import { heartsHtml } from './play.js';
@@ -15,9 +15,9 @@ const PRIZES = { mejora: '¡Más disparos!', vida: '+1 corazón', escudo: '¡Esc
 export function playAir({ el, seed, onScore, onEnd, onQuit }) {
   let gl;
   mount(el, `<section class="game g-drive g-air"><canvas class="road" role="img" aria-label="Combate aéreo sobre el mar"></canvas><div class="flash" aria-hidden="true"></div>
-    <header class="bar"><button class="round" data-do="quit" aria-label="Pausa y salir">${icon('x')}</button><span class="tag clk" role="timer" aria-label="Tiempo aguantado"><b>0:00</b></span><i class="gapx"></i>${heartsHtml(LIVES)}<span class="tag kills">${icon('target')}<b>0</b></span></header>
+    <header class="bar"><button class="round" data-do="quit" aria-label="Pausa y salir">${icon('x')}</button><span class="tag clk" role="timer" aria-label="Tiempo aguantado"><b>0:00</b></span><i class="gapx"></i>${heartsHtml(LIVES)}<span class="tag kills">${icon('target')}<b>0</b></span></header><div class="boost" aria-hidden="true"><i></i></div>
     <div class="pops" aria-live="polite"></div><p class="how">Mueve el avión con el dedo por toda la pantalla. Dispara solo</p><b class="count" aria-live="assertive"></b></section>`, { quit: () => onQuit() });
-  const cv = $('.road', el), pops = $('.pops', el);
+  const cv = $('.road', el), pops = $('.pops', el), boost = $('.boost', el);
   rest(); // deja libre la memoria gráfica de los menús
   try { gl = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); } catch {
     $('.how', el).textContent = 'Este juego necesita gráficos 3D y tu navegador no los tiene activados.'; return () => {};
@@ -79,6 +79,7 @@ export function playAir({ el, seed, onScore, onEnd, onQuit }) {
     shot() { if ((pew = (pew + 1) % 2) === 0) sound('pew'); },
     fire() {}, block() { sound('no'); say('¡Escudo roto!', 'fast', w); },
     hurt() { fx.blast(w.x, w.z, 0.8, '#3c8ff0'); boom(1); flash(); shake = calm() ? 0 : 1; navigator.vibrate?.(120); hearts(true); report(); if (w.lives) say('¡Te dieron!', 'bad', w); },
+    weak() { sound('whoosh'); if (w.gun === 1) say('Mejora agotada', 'cop', w); },
     item({ kind, o }) { sound('power'); say(PRIZES[kind], 'good', o); if (kind === 'vida') hearts(); },
     end() { hum.stop(); say('¡Fin!', 'bad', null, '40%'); [0, 260, 520].forEach((ms, i) => later(() => { fx.blast(w.x + rand(-1, 1), w.z + rand(-1, 1), 1 + i * 0.3, '#3c8ff0'); boom(1.2); }, ms)); later(finish, 2200); },
   };
@@ -96,6 +97,7 @@ export function playAir({ el, seed, onScore, onEnd, onQuit }) {
     roll += (Math.max(-0.75, Math.min(0.75, -w.vx * 0.045)) - roll) * Math.min(1, dt * 12);
     if (w.over) { ended += dt; me.position.y = -ended * ended * 5; me.rotation.set(-0.4 - ended * 0.4, ended * 3, ended * 4); me.visible = me.position.y > DEEP; if (me.visible && Math.random() < dt * 40) fx.puff({ x: me.position.x, y: me.position.y, z: me.position.z, vy: 2, life: 0.8, size: 0.8 }); me.position.z += dt * 2; }
     else { me.position.set(w.x, 0, w.z); me.rotation.set(0, roll * 0.25, roll); me.visible = calm() || !(w.safe > 0 && go && Math.floor(w.safe * 9) % 2); }
+    const left = w.gun > 1 && !w.over ? w.boost / GUN_TIME : 0; boost.classList.toggle('on', left > 0); boost.classList.toggle('low', left < 0.3); boost.firstChild.style.transform = `scaleX(${left})`;
     dome.visible = w.shield; whirl(me, dt);
     for (const o of w.foes) { const m = o.m; if (!m) continue; const vx = (o.x - m.position.x) / Math.max(dt, 0.001); m.position.set(o.x, 0, o.z); m.scale.setScalar(o.hit ? 1.12 : 1); m.rotation.set(0, o.type === 'dron' ? Math.PI + o.a : Math.PI, Math.max(-0.5, Math.min(0.5, vx * 0.04))); if (o.w) { o.w.visible = o.age < 0.95; o.w.position.set(o.x, -0.5, (B.top + B.bot) / 2); } if (o.hp < o.full * 0.4 && o.full > 10 && Math.random() < dt * 14) fx.puff({ x: o.x + rand(-1, 1), y: 0.8, z: o.z, vy: 1, vz: -5, life: 0.8, size: 0.6 }); whirl(m, dt); }
     lane.opacity = 0.22 + 0.16 * Math.sin(performance.now() / 45);

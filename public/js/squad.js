@@ -10,20 +10,22 @@ export const FOES = {
 };
 export const MAX_AIR = 1000, MAX_MARK = 36000; // puntos por partida y marca de un reto (décimas de segundo)
 /** Peso de enemigos por segundo: crece siempre. */
-export const pressure = t => 0.75 + t * 0.021 + t * t * 0.00004;
+export const pressure = t => 0.75 + t * 0.021 + t * t * 0.0001;
 export const airStars = s => (s >= 150 ? 3 : s >= 75 ? 2 : s >= 30 ? 1 : 0);
+const PRIZES = ['mejora', 'mejora', 'mejora', 'mejora', 'mejora', 'mejora', 'mejora', 'escudo', 'escudo', 'escudo', 'escudo', 'vida']; // la reparación es rara
+export const GUN_TIME = 12; // segundos que dura cada nivel de disparo mejorado
 const WAVES = [['caza', 5], ['biplano', 4], ['heli', 3], ['bombardero', 1.6], ['jet', 2.4], ['dron', 2.4]];
 
 export function makeSquad(seed) {
   const r = rng(`air:${seed}`); let at = 1.2, id = 0, boss = 60;
-  const one = (type, t, x, more) => ({ id: id++, type, t, x, ph: r() * 6.3, side: r() < 0.5 ? -1 : 1, drop: r() < FOES[type].drop ? r.pick(['mejora', 'mejora', 'vida', 'escudo']) : null, ...more });
+  const one = (type, t, x, more) => ({ id: id++, type, t, x, ph: r() * 6.3, side: r() < 0.5 ? -1 : 1, drop: r() < FOES[type].drop ? r.pick(PRIZES) : null, ...more });
   /** Siguiente grupo. x va de -1 a 1. */
   const wave = () => {
     const out = [], t = at;
-    if (t >= boss) { out.push(one('zepelin', t, 0, { drop: 'vida', hp: Math.round(130 + (boss - 60) * 1.6) })); boss += 60; at += 9; return out; }
+    if (t >= boss) { out.push(one('zepelin', t, 0, { drop: boss % 120 ? 'escudo' : 'vida', hp: Math.round(130 + (boss - 60) * 1.6) })); boss += 60; at += 9; return out; }
     const l = WAVES.filter(([k]) => FOES[k].from <= t); let v = r() * l.reduce((s, [, w]) => s + w, 0); const type = l.find(([, w]) => (v -= w) < 0)[0];
-    const n = type === 'caza' ? r.int(2, 5) : type === 'biplano' || type === 'dron' || type === 'jet' ? r.int(1, 3) : 1, x = (r() * 2 - 1) * 0.7;
-    for (let i = 0; i < n; i++) { const k = Math.ceil(i / 2) * (i % 2 ? -1 : 1); out.push(one(type, t + Math.abs(k) * 0.28, type === 'caza' ? x + k * 0.2 : r() * 1.7 - 0.85)); }
+    const few = type === 'caza' ? r.int(2, 5) : type === 'biplano' || type === 'dron' || type === 'jet' ? r.int(1, 3) : 1, n = few + (few > 1 || type === 'heli' ? Math.min(4, Math.floor(t / (type === 'heli' ? 90 : 50))) : 0), gap = n > 5 ? 0.16 : 0.2, x = (r() * 2 - 1) * (n > 5 ? 0.35 : 0.7);
+    for (let i = 0; i < n; i++) { const k = Math.ceil(i / 2) * (i % 2 ? -1 : 1); out.push(one(type, t + Math.abs(k) * 0.28, type === 'caza' ? x + k * gap : r() * 1.7 - 0.85)); }
     if (id < 9 && t > 6 && !out.some(o => o.drop)) out[0].drop = 'mejora'; // la primera mejora llega pronto
     at += (n * FOES[type].cost) / pressure(t) * (0.8 + r() * 0.4); return out;
   };
@@ -35,7 +37,7 @@ const GUNS = [[[0, 0]], [[-0.4, 0], [0.4, 0]], [[0, 0], [-0.5, -0.09], [0.5, 0.0
 export const GUN_TOP = GUNS.length;
 
 export function makeWorld(seed, B) {
-  const squad = makeSquad(seed), w = { t: 0, x: 0, z: B.bot - 6, vx: 0, lives: LIVES, safe: 1.5, gun: 1, shield: false, kills: 0, foes: [], shots: [], balls: [], items: [], over: false };
+  const squad = makeSquad(seed), w = { t: 0, x: 0, z: B.bot - 6, vx: 0, lives: LIVES, safe: 1.5, gun: 1, boost: 0, shield: false, kills: 0, foes: [], shots: [], balls: [], items: [], over: false };
   let cool = 0, ev = [];
   const speed = () => Math.min(18, 8.5 + w.t * 0.03), rush = () => 1 / (1 + w.t / 160);
   const ball = (x, z, a, v = speed()) => w.balls.push({ x, z, vx: Math.sin(a) * v, vz: Math.cos(a) * v }); // a = 0 es hacia abajo
@@ -56,7 +58,7 @@ export function makeWorld(seed, B) {
   };
   const hurt = () => {
     if (w.safe > 0 || w.over) return; if (w.shield) { w.shield = false; w.safe = 1; ev.push({ e: 'block' }); return; }
-    w.lives--; w.safe = 2.2; w.gun = Math.max(1, w.gun - 1); w.balls = w.balls.filter(b => Math.hypot(b.x - w.x, b.z - w.z) > 6); ev.push({ e: 'hurt' }); if (!w.lives) { w.over = true; ev.push({ e: 'end' }); }
+    w.lives--; w.safe = 2.2; w.gun = Math.max(1, w.gun - 1); w.boost = w.gun > 1 ? GUN_TIME : 0; w.balls = w.balls.filter(b => Math.hypot(b.x - w.x, b.z - w.z) > 6); ev.push({ e: 'hurt' }); if (!w.lives) { w.over = true; ev.push({ e: 'end' }); }
   };
   const kill = o => { o.gone = true; w.kills++; ev.push({ e: 'kill', o }); if (o.drop) w.items.push({ x: Math.max(-B.x + 1, Math.min(B.x - 1, o.x)), z: o.z, kind: o.drop, id: o.id }); };
   /** Avanza dt segundos. `want` es el punto al que quiere ir el avión. Devuelve lo que ha pasado. */
@@ -64,6 +66,7 @@ export function makeWorld(seed, B) {
     ev = []; w.step = dt; const x0 = w.x, k = 1 - Math.exp(-dt * 20);
     if (!w.over) {
       w.t += dt; w.safe = Math.max(0, w.safe - dt);
+      if (w.gun > 1 && (w.boost -= dt) <= 0) { w.gun--; w.boost = w.gun > 1 ? GUN_TIME : 0; ev.push({ e: 'weak' }); } // las mejoras se gastan de una en una
       if (want) { const dx = (want.x - w.x) * k, dz = (want.z - w.z) * k, d = Math.hypot(dx, dz), m = Math.min(1, (55 * dt) / (d || 1)); w.x += dx * m; w.z += dz * m; }
       w.x = Math.max(-B.x + 1.3, Math.min(B.x - 1.3, w.x)); w.z = Math.max(B.top + 3, Math.min(B.bot - 1.8, w.z));
       if ((cool -= dt) <= 0) { cool += 0.135; for (const [x, a] of GUNS[w.gun - 1]) w.shots.push({ x: w.x + x, z: w.z - 1.6, vx: Math.sin(a) * 40, vz: -Math.cos(a) * 40 }); ev.push({ e: 'shot' }); }
@@ -80,7 +83,7 @@ export function makeWorld(seed, B) {
     for (const b of w.balls) { b.x += b.vx * dt; b.z += b.vz * dt; if (b.z > B.bot + 2 || b.z < B.top - 2 || Math.abs(b.x) > B.x + 3) b.gone = true; else if (!w.over && !w.safe && Math.hypot(b.x - w.x, b.z - w.z) < 0.78) { b.gone = true; hurt(); } }
     for (const i of w.items) {
       i.z += 5 * dt; const d = Math.hypot(i.x - w.x, i.z - w.z); if (d < 5 && !w.over) { i.x += ((w.x - i.x) / d) * 9 * dt; i.z += ((w.z - i.z) / d) * 9 * dt; }
-      if (d < 1.9 && !w.over) { i.gone = true; let k = i.kind; if (k === 'vida' && w.lives >= LIVES) k = 'mejora'; if (k === 'mejora' && w.gun >= GUN_TOP) k = 'escudo'; if (k === 'vida') w.lives++; if (k === 'mejora') w.gun++; if (k === 'escudo') w.shield = true; ev.push({ e: 'item', kind: k, o: i }); } else if (i.z > B.bot + 3) i.gone = true;
+      if (d < 1.9 && !w.over) { i.gone = true; let k = i.kind; if (k === 'vida' && w.lives >= LIVES) k = 'mejora'; if (k === 'vida') w.lives++; if (k === 'mejora') { w.gun = Math.min(GUN_TOP, w.gun + 1); w.boost = GUN_TIME; } if (k === 'escudo') w.shield = true; ev.push({ e: 'item', kind: k, o: i }); } else if (i.z > B.bot + 3) i.gone = true;
     }
     for (const k of ['foes', 'shots', 'balls', 'items']) if (w[k].some(o => o.gone)) { for (const o of w[k]) if (o.gone) ev.push({ e: 'gone', o }); w[k] = w[k].filter(o => !o.gone); }
     return ev;
