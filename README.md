@@ -15,6 +15,8 @@ npm test
 
 Hace falta un alojamiento que ejecute Node, con **disco persistente** para la base y **HTTPS** (sin HTTPS no hay instalación, modo sin conexión ni micrófono). Hay un `Dockerfile`; monta un volumen en `/app/data`.
 En un alojamiento solo estático los juegos funcionan, pero no el ranking ni los retos.
+
+**GitHub Pages:** `.github/workflows/pages.yml` publica `public/` con cada cambio en `main`. Se activa una vez en Settings > Pages > Source > GitHub Actions.
 Al cambiar archivos de `vendor`, `flags`, `fonts` o `icons`, sube la versión `V` de `public/sw.js`.
 
 ## Dónde está cada cosa (`public/js`)

@@ -158,7 +158,8 @@ function finish(g, cfg, r, out, code) {
 const nextPrize = lv => { const n = nextItem(lv); return n ? `En el nivel ${n.level} te espera ${n.k === 'Trofeo' ? 'el trofeo' : 'el avatar'} ${n.name}.` : 'Ya lo tienes todo desbloqueado.'; };
 
 /* ---------- retos ---------- */
-const OFF = `<div class="empty">${img('avatar:robot', 256)}<h2>Sin conexión con otros jugadores</h2><p>Puedes seguir jugando: tus puntos se guardan aquí y se enviarán al recuperar la conexión.</p><button class="btn" data-do="retry">Reintentar</button></div>`;
+const offHtml = () => (net.alone ? `<div class="empty">${img('avatar:robot', 256)}<h2>Aquí se juega en solitario</h2><p>Esta versión no tiene servidor, así que no hay ranking ni retos. Tus puntos, niveles y logros se guardan en este dispositivo.</p></div>`
+  : `<div class="empty">${img('avatar:robot', 256)}<h2>Sin conexión con otros jugadores</h2><p>Puedes seguir jugando: tus puntos se guardan aquí y se enviarán al recuperar la conexión.</p><button class="btn" data-do="retry">Reintentar</button></div>`);
 const retry = async () => { net = await connect(); if (net.kind !== 'local') sync().then(refreshInbox); route(); };
 const skeleton = n => `<div class="skel" aria-label="Cargando">${'<i></i>'.repeat(n)}</div>`;
 const failed = e => `<div class="empty">${img('avatar:robot', 256)}<h2>No se pudo cargar</h2><p>${esc(e.message)}</p><button class="btn" data-do="retry">Reintentar</button></div>`;
@@ -171,10 +172,10 @@ function status(c) {
 }
 async function duels() {
   const acts = { new: () => newDuel(), open: v => go('reto-' + v), retry };
-  const page = body => mount(view, `<section class="page duels"><header class="hd"><h1>Retos</h1>${canvas('card-versus', { zoom: 1.1 }, 'hd3')}</header><div class="body"><div class="act2"><button class="btn wide" data-do="new">${icon('sword')}Crear un reto</button>
-    <form class="code"><label for="code">¿Te han pasado un código?</label><div><input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123"><button class="btn dark">Abrir</button></div></form></div>${body}</div></section>`, acts);
-  const bind = () => { $('.code', view).onsubmit = e => { e.preventDefault(); const v = $('#code', view).value.trim().toUpperCase(); if (/^[A-Z0-9]{6}$/.test(v)) go('reto-' + v); else toast('El código tiene 6 letras o números'); }; };
-  if (net.kind === 'local') { page(OFF); return bind(); }
+  const page = body => mount(view, `<section class="page duels"><header class="hd"><h1>Retos</h1>${canvas('card-versus', { zoom: 1.1 }, 'hd3')}</header><div class="body">${net.alone ? '' : `<div class="act2"><button class="btn wide" data-do="new">${icon('sword')}Crear un reto</button>
+    <form class="code"><label for="code">¿Te han pasado un código?</label><div><input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123"><button class="btn dark">Abrir</button></div></form></div>`}${body}</div></section>`, acts);
+  const bind = () => { const f = $('.code', view); if (f) f.onsubmit = e => { e.preventDefault(); const v = $('#code', view).value.trim().toUpperCase(); if (/^[A-Z0-9]{6}$/.test(v)) go('reto-' + v); else toast('El código tiene 6 letras o números'); }; };
+  if (net.kind === 'local') { page(offHtml()); return bind(); }
   page(skeleton(3)); bind();
   try { await sync(); inbox = await net.mine(); } catch (e) { if (current === 'retos') { page(failed(e)); bind(); } return; }
   if (current !== 'retos') return;
@@ -186,7 +187,7 @@ async function duels() {
 
 function newDuel(target) {
   let g = 'flags', lv = 1;
-  if (net.kind === 'local') { const s = sheet(`<div class="pad20">${OFF}</div>`, { retry: () => { s.close(); retry(); } }); return; }
+  if (net.kind === 'local') { const s = sheet(`<div class="pad20">${offHtml()}</div>`, { retry: () => { s.close(); retry(); } }); return; }
   const html = () => `<header class="sh k-versus">${img('card-versus', 320)}<h2>${target ? `Retar a ${esc(target.name)}` : 'Nuevo reto'}</h2></header><div class="pad20"><fieldset><legend>Juego</legend><div class="four">${Object.entries(GAMES).map(([k, G]) => `<button data-do="game" data-v="${k}" aria-pressed="${k === g}" class="k-${k}">${img(G.card, 200)}<b>${G.name}</b></button>`).join('')}</div></fieldset>
     <fieldset><legend>Nivel</legend><div class="path">${Array.from({ length: TOP }, (_, i) => { const n = i + 1, o = n <= state.levels[g]; return `<button data-do="lv" data-v="${n}" ${o ? '' : 'disabled'} aria-pressed="${n === lv}" aria-label="Nivel ${n}${o ? '' : ', bloqueado'}">${o ? n : icon('lock')}</button>`; }).join('')}</div><p class="info">Puedes retar con los niveles que ya has abierto.</p></fieldset></div>
     <footer><p class="err" role="alert"></p><button class="btn wide" data-do="go">${target ? 'Enviar reto' : 'Crear invitación'}</button></footer>`;
@@ -206,7 +207,7 @@ async function duel(code) {
     copy: async () => toast((await copy(linkFor(code))) ? 'Enlace copiado' : 'No se pudo copiar, comparte el código ' + code),
     share: async () => { try { await navigator.share({ title: 'playbit', text: `${state.name} te reta en playbit. ${describe(c.game, c.cfg)}. Código: ${code}`, url: linkFor(code) }); } catch (e) { if (e.name !== 'AbortError') acts.copy(); } },
   };
-  if (net.kind === 'local') { page(booted ? `<div class="body">${OFF}</div>` : `<div class="body">${skeleton(2)}</div>`); return; }
+  if (net.kind === 'local') { page(booted ? `<div class="body">${offHtml()}</div>` : `<div class="body">${skeleton(2)}</div>`); return; }
   page(`<div class="body">${skeleton(2)}</div>`);
   try {
     c = await net.get(code);
@@ -233,7 +234,7 @@ async function ranking() {
   const tabs = () => `<div class="tabs" role="group" aria-label="Periodo"><button data-do="tab" data-v="week" aria-pressed="${period === 'week'}">Esta semana</button><button data-do="tab" data-v="all" aria-pressed="${period === 'all'}">Siempre</button></div>`;
   const acts = { tab: v => { period = v; ranking(); }, retry, invite: () => newDuel(), duel: (v, b) => newDuel({ id: v, name: b.dataset.n }), name: () => editMe(ranking) };
   const page = (top, body) => mount(view, `<section class="page rank"><header class="hd"><h1>Ranking</h1>${tabs()}</header>${top}<div class="body">${body}</div></section>`, acts);
-  if (net.kind === 'local') return page('', booted ? OFF : skeleton(5));
+  if (net.kind === 'local') return page('', booted ? offHtml() : skeleton(5));
   page('', skeleton(5)); const want = period; let rows;
   try { await sync(); rows = await net.ranking(period); } catch (e) { if (current === 'ranking') page('', failed(e)); return; }
   if (current !== 'ranking' || want !== period) return;

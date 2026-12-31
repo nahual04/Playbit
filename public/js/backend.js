@@ -98,6 +98,7 @@ export async function connect() {
   try {
     const r = await fetch('api/health');
     if (r.ok && (await r.json()).app === 'playbit') return serverBackend();
+    if (r.status === 404) return { ...localBackend, alone: true }; // alojamiento estático, como GitHub Pages: no hay servidor
   } catch { /* sin red */ }
   return localBackend;
 }
