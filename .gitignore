@@ -4,3 +4,5 @@ data/
 .env*
 *.zip
 dist-demo/
+.wrangler/
+.dev.vars*

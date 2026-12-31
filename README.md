@@ -13,10 +13,19 @@ npm test
 
 ## Publicar
 
-Hace falta un alojamiento que ejecute Node, con **disco persistente** para la base y **HTTPS** (sin HTTPS no hay instalación, modo sin conexión ni micrófono). Hay un `Dockerfile`; monta un volumen en `/app/data`.
-En un alojamiento solo estático los juegos funcionan, pero no el ranking ni los retos.
+**Cloudflare (recomendado, plan gratuito).** Sirve la app y la API de ranking y retos (`worker.js`, base D1).
 
-**GitHub Pages:** `.github/workflows/pages.yml` publica `public/` con cada cambio en `main`. Se activa una vez en Settings > Pages > Source > GitHub Actions.
+1. En el panel de Cloudflare: Workers & Pages > Create application > GitHub, y elige este repositorio.
+2. Nombre `playbit`, sin orden de compilación (build command vacío) y orden de publicación `npx wrangler deploy`.
+3. La base se crea en la primera publicación y las tablas en la primera visita. Cada cambio en `main` se publica solo.
+
+Para probarlo en tu equipo: `npm install`, y después `npm run dev:cloudflare` o `npm run test:cloudflare`.
+
+**Servidor propio con Node.** Hace falta disco persistente para la base y HTTPS (sin HTTPS no hay instalación, modo sin conexión ni micrófono). Hay un `Dockerfile`; monta un volumen en `/app/data`.
+
+**GitHub Pages (solo juego en solitario, sin ranking ni retos).** Actívalo en Settings > Pages > Source > GitHub Actions; `.github/workflows/pages.yml` publica `public/`.
+
+`api.js` contiene la API y las tablas, comunes a Node y Cloudflare. Las tablas nuevas se añaden a `SCHEMA`; en una base de D1 ya creada hay que aplicarlas a mano (`npx wrangler d1 execute`).
 Al cambiar archivos de `vendor`, `flags`, `fonts` o `icons`, sube la versión `V` de `public/sw.js`.
 
 ## Dónde está cada cosa (`public/js`)

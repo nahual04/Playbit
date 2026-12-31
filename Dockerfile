@@ -1,6 +1,6 @@
 FROM node:22-slim
 WORKDIR /app
-COPY package.json server.js ./
+COPY package.json server.js api.js ./
 COPY public ./public
 RUN mkdir data && chown node data
 USER node

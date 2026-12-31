@@ -10,6 +10,9 @@
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "test:cloudflare": "node scripts/test-cloudflare.js",
+    "dev:cloudflare": "wrangler dev",
+    "deploy": "wrangler deploy",
     "assets": "node scripts/build-assets.js",
     "demo": "node scripts/build-demo.js"
   },
@@ -20,6 +23,7 @@
     "esbuild": "^0.25.0",
     "flag-icons": "^7.5.0",
     "three": "^0.180.0",
-    "world-countries": "^5.1.0"
+    "world-countries": "^5.1.0",
+    "wrangler": "^4.177.0"
   }
 }

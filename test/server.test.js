@@ -1,11 +1,15 @@
+// Las mismas pruebas sobre Node + SQLite y, con PLAYBIT_URL, sobre otro servidor (npm run test:cloudflare)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../server.js';
 
-const srv = createApp({ rateLimit: 1e6 });
-await new Promise(r => srv.listen(0, '127.0.0.1', r));
-const base = `http://127.0.0.1:${srv.address().port}`;
-test.after(() => srv.close());
+let base = process.env.PLAYBIT_URL;
+if (!base) {
+  const srv = createApp({ rateLimit: 1e6 });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${srv.address().port}`;
+  test.after(() => srv.close());
+}
 const call = async (method, path, { token, body } = {}) => {
   const r = await fetch(base + path, { method, headers: { ...(token && { authorization: 'Bearer ' + token }) }, body: body && JSON.stringify(body) });
   return { status: r.status, data: await r.json() };
@@ -40,4 +44,25 @@ test('rechaza lo que no debe', async () => {
   assert.equal((await call('POST', '/api/challenges', { token: a.token, body: { game: 'poker', cfg: {} } })).status, 400);
   assert.equal((await call('POST', '/api/challenges', { token: a.token, body: { game: 'math', cfg: { level: 11 } } })).status, 400);
   for (const p of ['/..%2fserver.js', '/%2e%2e/package.json', '/%']) assert.ok((await fetch(base + p)).status >= 400, p);
+});
+test('envía muchas rondas a la vez, separa semanas y lista muchos retos', async () => {
+  const a = await player('Caro'), b = await player('Dani'), now = Date.now();
+  const rounds = Array.from({ length: 200 }, (_, i) => ({ id: 'm' + i, game: 'flags', points: 10, at: now - (i % 2) * 30 * 864e5 }));
+  const sync = () => call('POST', '/api/sync', { token: a.token, body: { name: 'Caro', avatar: 'pulpo', rounds } });
+  assert.deepEqual((await Promise.all([sync(), sync()])).map(r => r.data.points), [2000, 2000]);
+  const mine = async p => (await call('GET', '/api/ranking?period=' + p)).data.find(r => r.id === a.id);
+  assert.deepEqual([(await mine('all')).points, (await mine('week')).points, (await mine('all')).avatar], [2000, 1000, 'pulpo']);
+  const codes = [];
+  for (let i = 0; i < 30; i++) codes.push((await call('POST', '/api/challenges', { token: a.token, body: { game: 'math', cfg: { level: 1 }, target: b.id } })).data.code);
+  await call('POST', `/api/challenges/${codes[3].toLowerCase()}/result`, { token: b.token, body: { score: 50, correct: 5, total: 10, ms: 1000 } });
+  const list = (await call('GET', '/api/challenges', { token: b.token })).data;
+  assert.equal(list.length, 30);
+  assert.deepEqual(list.filter(c => c.results.length).map(c => [c.code, c.results[0].score]), [[codes[3], 50]]);
+});
+test('sirve la app con cabeceras de seguridad y limita el tamaño', async () => {
+  const r = await fetch(base + '/');
+  assert.match(await r.text(), /<title>playbit/);
+  assert.match(r.headers.get('content-security-policy'), /default-src 'self'/);
+  assert.match((await fetch(base + '/manifest.webmanifest')).headers.get('content-type'), /manifest\+json/);
+  assert.equal((await call('POST', '/api/players', { body: { name: 'x'.repeat(70000) } })).status, 413);
 });

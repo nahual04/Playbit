@@ -1,5 +1,5 @@
 // Conexión con otros jugadores. La misma interfaz sobre tres medios:
-//  - 'server'   el servidor de este proyecto (server.js)
+//  - 'server'   el servidor de este proyecto (server.js en Node, worker.js en Cloudflare)
 //  - 'artifact' la base compartida de claude.ai, cuando la app se publica allí
 //  - 'local'    sin conexión: se juega igual y las rondas quedan en cola
 import { weekKey, levelOf, newSeed } from './core.js';
