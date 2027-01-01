@@ -120,23 +120,32 @@ function city(kind) {
   }
   return group(o);
 }
-/** Asfalto dibujado: grietas, parches y líneas. Centro amarillo; discontinua blanca entre carriles del mismo sentido. */
+/** Asfalto dibujado: grietas y parches. Las líneas y el paso de peatones son piezas aparte (ver paintLines). */
 function asphalt(kind) {
-  const c = document.createElement('canvas'), W = c.width = 512, H = c.height = 2048, x = c.getContext('2d'), r = rng('asfalto' + kind), X = m => (m / (HALF * 2) + 0.5) * W, M = H / CHUNK;
+  const c = document.createElement('canvas'), W = c.width = 512, H = c.height = 2048, x = c.getContext('2d', { willReadFrequently: true }), r = rng('asfalto' + kind), X = m => (m / (HALF * 2) + 0.5) * W, M = H / CHUNK;
   x.fillStyle = '#756c7b'; x.fillRect(0, 0, W, H);
   for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(${r() < 0.5 ? '40,34,54' : '150,136,140'},${0.03 + r() * 0.05})`; x.beginPath(); x.ellipse(r() * W, r() * H, 10 + r() * 70, 10 + r() * 90, 0, 0, 7); x.fill(); }
   const crack = (px, py, len, w) => { let a = r() * 6; x.strokeStyle = '#38313f'; x.lineWidth = w; x.beginPath(); x.moveTo(px, py); for (let i = 0; i < len; i++) { a += (r() - 0.5) * 1.5; px += Math.cos(a) * 16; py += Math.sin(a) * 16; x.lineTo(px, py); if (r() < 0.16 && w > 1.5) { x.stroke(); crack(px, py, len / 2, w * 0.6); x.strokeStyle = '#38313f'; x.lineWidth = w; x.beginPath(); x.moveTo(px, py); } } x.stroke(); };
   for (let i = 0; i < 15; i++) crack(r() * W, 60 + r() * (H - 120), 5 + r() * 7, 1.5 + r() * 2.5);
   for (let i = 0; i < 5; i++) { const px = r() < 0.5 ? r() * 50 : W - r() * 50, py = 100 + r() * (H - 200); x.fillStyle = '#2c2634'; x.beginPath(); for (let k = 0; k < 9; k++) x.lineTo(px + Math.cos(k * 0.7) * (22 + r() * 34), py + Math.sin(k * 0.7) * (30 + r() * 50)); x.fill(); for (let k = 0; k < 4; k++) { x.fillStyle = '#a59fae'; const qx = px + (r() - 0.5) * 50, qy = py + (r() - 0.5) * 70; x.beginPath(); for (let j = 0; j < 5; j++) x.lineTo(qx + Math.cos(j * 1.25) * (8 + r() * 14), qy + Math.sin(j * 1.25) * (10 + r() * 18)); x.fill(); } }
-  const line = (m, w, col, a, b) => { x.fillStyle = col; for (let y = 0; y < H; y += (a + b) * M) x.fillRect(X(m) - w / 2, y + (b * M) / 2, w, a * M); };
-  line(-6.35, 7, '#f4f1ee', 5, 1); line(6.35, 7, '#f4f1ee', 5, 1); line(-3.1, 6, '#e9e5e6', 3, 3); line(3.1, 6, '#e9e5e6', 3, 3); line(-0.16, 5, '#ffc53d', 12, 0); line(0.16, 5, '#ffc53d', 12, 0);
-  if (kind % 2 === 0) { x.fillStyle = '#756c7b'; x.fillRect(0, 16, W, 4.2 * M); x.fillStyle = '#f4f1ee'; for (let i = 0; i < 13; i++) x.fillRect(12 + i * 38.5, 30, 22, 3.3 * M); }
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return new T.MeshStandardMaterial({ map: t, roughness: 0.95 });
+}
+/** Líneas de la vía: centro amarillo doble, discontinua blanca entre carriles del mismo sentido y bordes. Son geometría, no dibujo, para que se vean siempre, también sin tarjeta gráfica. */
+const LINE = { white: new T.MeshBasicMaterial({ color: '#f4f1ee' }), gold: new T.MeshBasicMaterial({ color: '#ffc53d' }) }; for (const m of Object.values(LINE)) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const lines = new Map();
+function paintLines(zebra) {
+  if (!lines.has(zebra)) {
+    const quads = l => { const p = []; for (const [x, w, z, len] of l) { const a = x - w / 2, b = x + w / 2, c = -z, d = -z - len; p.push(a, 0, c, b, 0, c, b, 0, d, a, 0, c, b, 0, d, a, 0, d); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return g; };
+    const cut = zebra ? CHUNK - 5 : CHUNK, run = (x, w, on, off) => { const l = []; for (let z = off / 2; z < cut - 0.5; z += on + off) l.push([x, w, z, Math.min(on, cut - z)]); return l; };
+    const zeb = zebra ? Array.from({ length: 11 }, (_, i) => [-6 + i * 1.2, 0.62, CHUNK - 4.2, 3.3]) : [];
+    lines.set(zebra, [[quads([...run(-6.35, 0.2, 5, 1), ...run(6.35, 0.2, 5, 1), ...run(-3.1, 0.24, 3, 3), ...run(3.1, 0.24, 3, 3), ...zeb]), LINE.white], [quads([...run(-0.2, 0.17, cut, 0), ...run(0.2, 0.17, cut, 0)]), LINE.gold]]);
+  }
+  return lines.get(zebra).map(([g, m]) => { const o = new T.Mesh(g, m); o.position.y = 0.02; return o; });
 }
 const tars = new Map(), strip = new T.PlaneGeometry(HALF * 2, CHUNK); strip.rotateX(-R); strip.translate(0, 0, -CHUNK / 2);
 export function block(kind) {
   if (!tars.has(kind)) tars.set(kind, asphalt(kind));
-  const g = spawn('ciudad' + kind, () => city(kind)), road = new T.Mesh(strip, tars.get(kind)); road.receiveShadow = true; g.add(road); return g;
+  const g = spawn('ciudad' + kind, () => city(kind)), road = new T.Mesh(strip, tars.get(kind)); road.receiveShadow = true; g.add(road, ...paintLines(kind % 2 === 0)); return g;
 }
 
 /* ---------- tarjeta del inicio y medallas ---------- */

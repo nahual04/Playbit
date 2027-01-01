@@ -34,7 +34,7 @@ const ring = (n, r, f) => Array.from({ length: n }, (_, i) => { const a = (i / n
 
 function label(text, { bg, fg = '#fff', size = 0.62, w = 128, font = 800 } = {}) {
   const c = document.createElement('canvas'); c.width = c.height = w;
-  const x = c.getContext('2d');
+  const x = c.getContext('2d', { willReadFrequently: true });
   if (bg) { x.fillStyle = bg; x.fillRect(0, 0, w, w); }
   x.fillStyle = fg; x.font = `${font} ${w * size}px Figtree, system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
   x.fillText(text, w / 2, w * 0.54);
@@ -244,7 +244,7 @@ export const register = o => Object.assign(props, o); // pics.js añade aquí su
 /** Bandera que ondea. Devuelve { group, wave(t) }. */
 export function waving(image) {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 768;
-  c.getContext('2d').drawImage(image, 0, 0, 1024, 768);
+  c.getContext('2d', { willReadFrequently: true }).drawImage(image, 0, 0, 1024, 768);
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
   const g = new T.PlaneGeometry(2.4, 1.8, 14, 5), p = g.attributes.position, x0 = p.array.slice();
   const cloth = new T.Mesh(g, new T.MeshStandardMaterial({ map: t, flatShading: true, roughness: 0.75, side: T.DoubleSide }));

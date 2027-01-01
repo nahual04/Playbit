@@ -8,19 +8,21 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 let gl, scene, cam, slot, W = 0, H = 0;
 
 /* ---------- cuánto se le puede pedir a la tarjeta gráfica ----------
-   Algunas tabletas y móviles retiran el contexto 3D (al cambiar de app, o si la gráfica se llena) y el navegador puede negarse a dar otro.
-   Cada vez que pasa se anota: desde la primera, los juegos piden menos; desde la tercera, todo se dibuja con el procesador (soft.js). Se olvida a los 5 días. */
-const NOTE = 'playbit:graficos', DAYS = 5 * 864e5;
+   Algunas tabletas y móviles apagan de golpe los gráficos (la pantalla se queda blanca un instante) y con ellos se pierde lo dibujado.
+   Cada vez que pasa se anota. En Android basta una para dibujarlo todo con el procesador (soft.js), que no depende de la gráfica; en el resto,
+   desde la primera los juegos piden menos y desde la tercera se pasa también al procesador. Se olvida a los 30 días. */
+const NOTE = 'playbit:graficos', DAYS = 30 * 864e5;
 let note = {}; try { note = JSON.parse(localStorage.getItem(NOTE)) || {}; } catch { /* sin memoria */ }
 const keepNote = () => { try { localStorage.setItem(NOTE, JSON.stringify(note)); } catch { /* sin memoria */ } };
-const weak = /huawei|honor|harmony|hmscore/i.test(navigator.userAgent);
-const level = () => (note.light ? 2 : Math.min(2, Math.floor(((Date.now() - (note.at || 0) < DAYS ? note.n || 0 : 0) + 1) / 2) || (weak ? 1 : 0)));
-let shownAt = performance.now(); document.addEventListener('visibilitychange', () => { shownAt = performance.now(); });
-/** Anota una pérdida, salvo las normales al volver de otra app. */
-const strike = () => { if (document.hidden || performance.now() - shownAt < 2000) return; note.n = (Date.now() - (note.at || 0) < DAYS ? note.n || 0 : 0) + 1; note.at = Date.now(); keepNote(); };
-/** Gráficos ligeros elegidos a mano en el perfil. */
-export const lightMode = () => !!note.light;
-export function setLight(on) { note = on ? { light: true } : {}; keepNote(); drop(); retryAt = 0; cache.clear(); }
+const weak = /huawei|honor|harmony|hmscore/i.test(navigator.userAgent), android = weak || /android/i.test(navigator.userAgent) || (/linux/i.test(navigator.userAgent) && navigator.maxTouchPoints > 0); // algunas tabletas se presentan como ordenador
+const count = () => (Date.now() - (note.at || 0) < DAYS ? note.n || 0 : 0);
+const level = () => (note.light || (weak && !note.full) || (android && count()) ? 2 : Math.min(2, Math.floor((count() + 1) / 2)));
+let shownAt = performance.now(), struck = -1e9; document.addEventListener('visibilitychange', () => { shownAt = performance.now(); });
+/** Anota una pérdida, salvo las normales al volver de otra app. Una misma caída avisa por varios lados: cuenta una vez. */
+const strike = () => { const t = performance.now(); if (document.hidden || t - shownAt < 2000 || t - struck < 5000) return; struck = t; note.n = count() + 1; note.at = Date.now(); keepNote(); };
+/** ¿Se está dibujando en modo ligero? Lo elige el jugador en el perfil o la app si la gráfica falla. */
+export const lightMode = () => level() > 1;
+export function setLight(on) { note = on ? { light: true } : { full: true }; keepNote(); drop(); retryAt = 0; light = level() > 0; cache.clear(); views.forEach(renew); }
 
 let retryAt = 0, delay = 250, born = 0, light = level() > 0, playing = false;
 function drop() { const old = gl; gl = null; W = H = 0; if (old) try { old.dispose(); old.forceContextLoss(); } catch { /* ya no existe */ } }
@@ -46,6 +48,8 @@ function setScene() {
 function ensureSize(w, h) { if (w > W || h > H) { W = Math.max(W, w); H = Math.max(H, h); gl.setSize(W, H, false); } }
 /** Libera de la memoria gráfica un modelo que ya no se ve. Si algo suyo se comparte, se vuelve a subir solo. */
 const free = o => o.traverse(m => { m.geometry?.dispose(); for (const k of [m.material].flat()) if (k?.map) { k.map.dispose(); k.dispose(); } });
+/** Contexto 2D de un lienzo. Sin gráfica se pide en la memoria normal, que no se pierde cuando la gráfica se apaga. */
+const flat = c => c.getContext('2d', level() > 1 ? { willReadFrequently: true } : undefined);
 /** ¿Está vacío lo dibujado? Algunas gráficas pierden el contexto sin avisar y devuelven imágenes transparentes. */
 let probe;
 function blank(c) {
@@ -88,7 +92,7 @@ function still(key, px) {
   const k = key + px; if (cache.has(k)) return cache.get(k);
   const o = fit(build(key)); o.rotation.set(...(POSE[key.split(':')[0]] || [0.15, -0.4, 0]));
   const c = document.createElement('canvas'); c.width = c.height = px;
-  const paintIt = () => draw(o, c.getContext('2d'), px, px, 0.93, true); paintIt(); if (blank(c) && gl) { lost(); paintIt(); } free(o);
+  const paintIt = () => draw(o, c.getContext('2d', { willReadFrequently: true }), px, px, 0.93, true); paintIt(); if (blank(c)) { if (gl) lost(); soft = probe = null; paintIt(); } free(o);
   if (blank(c)) { fails.set(k, (fails.get(k) || 0) + 1); return ''; }
   cache.set(k, c.toDataURL('image/png')); return cache.get(k);
 }
@@ -119,11 +123,22 @@ let raf = 0, last = 0, checked = 0, empty = 0, spent = 0;
 /** Anima un modelo en un canvas. opts: key | object, rot, sway, spin, zoom, tick(obj, segundos). */
 export function live(canvas, { key, object, rot = key?.startsWith('avatar') ? [0.05, -0.12, 0] : [0.12, -0.35, 0], sway = 0.35, spin = 0, bob = 0.05, zoom = 1, tick, dispose } = {}) {
   const o = fit(object || build(key));
-  const v = { canvas, ctx: canvas.getContext('2d'), o, rot, sway, spin, bob, zoom, tick, dispose, on: true, phase: Math.random() * 6, t0: performance.now(), w: 0, drawn: false };
-  canvas._view = v; seen.observe(canvas); views.add(v);
-  if (/^(avatar|coche):/.test(key) && !canvas.closest('button, a')) grab(v);
+  const v = { canvas, ctx: flat(canvas), o, rot, sway, spin, bob, zoom, tick, dispose, on: true, phase: Math.random() * 6, t0: performance.now(), w: 0, drawn: false };
+  v.grabs = /^(avatar|coche):/.test(key) && !canvas.closest('button, a'); hook(v); views.add(v);
   if (!raf) raf = requestAnimationFrame(loop);
   return { stop() { end(v); }, pop() { v.pop = performance.now(); } };
+}
+const hook = v => { v.canvas._view = v; v.canvas.addEventListener('contextlost', fallen); seen.observe(v.canvas); if (v.grabs) grab(v); };
+/** Cambia el lienzo por uno nuevo: el que perdió la gráfica puede no volver a dibujar nunca. */
+function renew(v) {
+  const old = v.canvas, c = old.cloneNode(); seen.unobserve(old); old._view = null; old.removeEventListener('contextlost', fallen);
+  c.width = old.width; c.height = old.height; v.canvas = c; v.ctx = flat(c); v.drawn = false; v.held = false; hook(v); old.replaceWith(c);
+}
+/** La gráfica se apagó: se anota y, pasado un momento, se rehace todo lo que se ve. */
+let fixing = 0;
+function fallen() {
+  strike(); light = light || level() > 0; if (level() > 1) drop(); if (fixing) return;
+  fixing = setTimeout(() => { fixing = 0; soft = probe = null; empty = 0; views.forEach(renew); }, 400);
 }
 /** Los personajes giran con el dedo; al soltarlos siguen un poco, y con un toque saltan. */
 function grab(v) {
@@ -159,7 +174,7 @@ function loop(now) {
     v.o.scale.setScalar(s);
     v.tick?.(v.o, t);
     draw(v.o, v.ctx, w, h, v.zoom); v.drawn = true;
-    if (gl && now - checked > 2000) { checked = now; empty = blank(v.canvas) ? empty + 1 : 0; if (empty === 2 || empty === 6) return lost(); }
+    if (now - checked > 1000) { checked = now; empty = blank(v.canvas) ? empty + 1 : 0; if (empty > 1) { empty = 0; if (gl) lost(); fallen(); return; } }
   }
   cost = spent ? cost * 0.8 + spent * 0.2 : 0;
 }
@@ -171,7 +186,7 @@ function plain(cv) { blank(cv); const d = new Uint32Array(probe.getImageData(0, 
 export function arena(cv, how) {
   drop(); playing = true; // los menús sueltan la memoria gráfica mientras se juega
   const touch = matchMedia('(pointer: coarse)').matches, lv = level(), text = how.textContent, hadOut = () => how.classList.contains('out');
-  let g = null, s = null, sc = null, off = false, closed = false, ratio = 1, w = 1, h = 1, area = touch ? 150000 : 260000, avg = 0, turn = 0, next = performance.now() + 1500, bad = 0, times = 0, was = true;
+  let g = null, s = null, sc = null, off = false, closed = false, ratio = 1, w = 1, h = 1, area = touch ? 150000 : 260000, avg = 0, turn = 0, next = performance.now() + 1500, bad = 0, times = 0, was = true, renewals = 0;
   const api = {
     get soft() { return !!s; }, lite: lv > 0, shadows: lv === 0, shade: touch ? 1024 : 2048, dpr: Math.min(devicePixelRatio || 1, lv ? 1 : touch ? 1.5 : 2),
     gone: () => off, get shadowMap() { return g?.shadowMap || {}; }, setPixelRatio(r) { ratio = r; },
@@ -180,7 +195,8 @@ export function arena(cv, how) {
       if (off || closed) return;
       if (s) {
         const t = performance.now(), k = Math.min(ratio, Math.sqrt(area / (w * h))); s.size(w * k, h * k); s.render(scene, cam); avg += performance.now() - t;
-        if (++turn === 12) { avg /= 12; if (avg > 30) area = Math.max(45000, area * 0.75); else if (avg < 13) area = Math.min(600000, area * 1.2); avg = turn = 0; } return;
+        if (++turn === 12) { avg /= 12; if (avg > 30) area = Math.max(45000, area * 0.75); else if (avg < 13) area = Math.min(600000, area * 1.2); avg = turn = 0; }
+        if (t > next) { next = t + 2000; bad = plain(sc) ? bad + 1 : 0; if (bad > 1 && renewals++ < 8) { bad = 0; probe = null; swap(); } } return; // también se puede perder el lienzo sin gráfica
       }
       g.render(scene, cam); const t = performance.now();
       if (t > next) { next = t + 2500; bad = plain(cv) ? bad + 1 : 0; if (bad) next = t + 300; if (bad > 2) { strike(); swap(); } }
@@ -188,10 +204,10 @@ export function arena(cv, how) {
     dispose() { closed = true; playing = false; retryAt = 0; free3(); sc?.remove(); },
   };
   const free3 = () => { const o = g; g = null; if (o) try { o.dispose(); o.forceContextLoss(); } catch { /* ya no existe */ } };
-  function swap() { free3(); off = false; sc = document.createElement('canvas'); sc.className = 'road soft'; sc.setAttribute('aria-hidden', 'true'); cv.after(sc); s = new SoftRenderer(sc); }
+  function swap() { free3(); sc?.remove(); off = false; sc = document.createElement('canvas'); sc.className = 'road soft'; sc.setAttribute('aria-hidden', 'true'); sc.addEventListener('contextlost', () => { if (!closed) setTimeout(() => { if (!closed && renewals++ < 8) swap(); }, 400); }); cv.after(sc); s = new SoftRenderer(sc); }
   cv.addEventListener('webglcontextlost', () => {
     if (closed || s) return; strike(); times++; off = true; was = hadOut(); how.textContent = 'Recuperando los gráficos'; how.classList.remove('out');
-    const calmDown = n => { if (!off || closed) return back(); if (document.hidden) return void setTimeout(calmDown, 300, n); if (n > 0) return void setTimeout(calmDown, 250, n - 1); swap(); back(); }; calmDown(times > 1 ? 1 : 6);
+    const calmDown = n => { if (!off || closed) return back(); if (document.hidden) return void setTimeout(calmDown, 300, n); if (n > 0) return void setTimeout(calmDown, 250, n - 1); swap(); back(); }; calmDown(level() > 1 ? 0 : times > 1 ? 1 : 6);
   });
   const back = () => { how.textContent = text; how.classList.toggle('out', was); };
   cv.addEventListener('webglcontextrestored', () => { if (!s && !closed) { off = false; back(); } });

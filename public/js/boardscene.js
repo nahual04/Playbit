@@ -73,7 +73,7 @@ export const LANDS = {
     sights: [['volcan', 5, 3.4, -6.6], ['escalonada', 4, -10.6, 0.4], ['avatar:dino', 2.6, 10.6, 7.6], ['torii', 2.4, -18.8, -6.6], ['panda', 2.2, 18.8, 0.6], ['rana', 2, -2.2, 5.6], ['avatar:dragon', 2.4, 8, -6.2]], bits: ['palma', 'palma', 'selvatico', 'selvatico', 'helecho'], count: 52 },
 };
 function ground(L, track) {
-  const c = document.createElement('canvas'); c.width = 1536; c.height = 1060; const x = c.getContext('2d'), k = c.width / (HW * 2), r = rng('suelo');
+  const c = document.createElement('canvas'); c.width = 1536; c.height = 1060; const x = c.getContext('2d', { willReadFrequently: true }), k = c.width / (HW * 2), r = rng('suelo');
   const blob = (px, pz, a, b, col, n = 14) => { x.fillStyle = col; x.beginPath(); for (let i = 0; i <= n; i++) { const t = (i / n) * Math.PI * 2, w = 1 + Math.sin(i * 2.4 + px) * 0.07, X = (px + HW + Math.cos(t) * a * w) * k, Y = (pz + HH + Math.sin(t) * b * w) * k; i ? x.lineTo(X, Y) : x.moveTo(X, Y); } x.fill(); };
   x.fillStyle = L.base; x.fillRect(0, 0, c.width, c.height);
   for (let i = 0; i < 46; i++) blob(r() * 42 - 21, r() * 29 - 14.5, 1 + r() * 2.4, 0.7 + r() * 1.4, L.tones[i % 2 ? 0 : 1]);
@@ -155,7 +155,7 @@ export function makeScene(squares, map) {
   squares.forEach((q, i) => { const { a, b } = spots[i]; ribbon(a + 0.1, b - 0.1, -0.98, 0.98, TOP - 0.04, 0.2, '#fff8e6'); ribbon(a + 0.2, b - 0.2, -0.88, 0.88, TOP, 0, faceOf(q)); });
   const road = S.make(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: T.DoubleSide })); road.castShadow = road.receiveShadow = true; all.add(road); owned.push(road);
   /* dibujos de las casillas, todos en una imagen */
-  const cv = document.createElement('canvas'); cv.width = cv.height = 1024; const x = cv.getContext('2d'); x.textAlign = 'center'; x.fillStyle = '#fff';
+  const cv = document.createElement('canvas'); cv.width = cv.height = 1024; const x = cv.getContext('2d', { willReadFrequently: true }); x.textAlign = 'center'; x.fillStyle = '#fff';
   const glyph = (name, cx, cy, size) => { x.save(); x.translate(cx - size / 2, cy - size / 2); x.scale(size / 256, size / 256); for (const m of ICONS[name].matchAll(/ d="([^"]+)"/g)) x.fill(new Path2D(m[1])); x.restore(); };
   squares.forEach((q, i) => {
     const cx = (i % 8) * 128 + 64, cy = (i >> 3) * 128 + 64; if (q.type === 'start' || q.type === 'goal') return glyph(q.type === 'goal' ? 'trophy' : 'train', cx, cy, 104);
