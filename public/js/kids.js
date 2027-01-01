@@ -1,6 +1,8 @@
 // Juegos para niños de 5 a 10 años, sin DOM: vocabulario con dibujo y generadores de preguntas.
 // Cada generador recibe el azar con semilla (rng de core.js) y el nivel, de 1 a 10.
 
+import { SHAPES, SIDE } from './siluetas.js';
+
 // dibujo, palabra, plural, género, grupo, dificultad (1-3) y si sirve para contar
 const ROWS = `sol sol soles m cielo 1 c|casa casa casas f lugar 1 c|avatar:gato gato gatos m animal 1 c|flor flor flores f planta 1 c|luna luna lunas f cielo 1|pez pez peces m animal 1 c|rana rana ranas f animal 1 c|tren tren trenes m viaje 1 c
 taza taza tazas f cosa 1 c|vela vela velas f cosa 1 c|die dado dados m juego 1 c|miel miel mieles f comida 1|faro faro faros m lugar 1|mapa mapa mapas m cosa 1|nube nube nubes f cielo 1|lupa lupa lupas f cosa 1 c|bici bici bicis f viaje 1
@@ -48,20 +50,54 @@ export function countQuestions(r, level) {
 /* ---------- sombras: varios objetos juntos forman una sola sombra y hay que escoger con cuáles se hizo ---------- */
 const ALIKE = [['avatar:gato', 'avatar:zorro'], ['luna', 'queso'], ['avatar:dino', 'avatar:gato'], ['vela', 'faro'], ['pluma', 'pencil'], ['trofeo:corona', 'castillo'], ['hoja', 'arbol'], ['globe', 'balon'], ['globe', 'sol'], ['globe', 'trofeo:planeta'], ['antorcha', 'vela'], ['antorcha', 'faro'], ['antorcha', 'helado'], ['flauta', 'pencil'], ['flauta', 'pluma'], ['gota', 'globo'], ['trofeo:planeta', 'balon'], ['lupa', 'raqueta'], ['manzana', 'balon'], ['manzana', 'globe']]; // siluetas parecidas
 const alike = (a, b) => ALIKE.some(p => p.includes(a) && p.includes(b));
-// [objetos en la sombra, opciones, separación entre ellos (menos es más encimados), giro máximo], por nivel
-const MIX = [[2, 4, 0.66, 0], [2, 5, 0.58, 0], [2, 6, 0.5, 15], [3, 6, 0.62, 0], [3, 6, 0.57, 20], [3, 6, 0.52, 30], [3, 8, 0.54, 40], [4, 8, 0.58, 20], [4, 8, 0.56, 40], [4, 8, 0.54, 60]];
+// [objetos en la sombra, opciones, giro máximo, cuántas van atravesadas (0-1), lo mínimo que debe verse de cada uno], por nivel
+const MIX = [[2, 4, 30, 0, 0.7], [2, 6, 60, 0.4, 0.65], [2, 6, 120, 0.7, 0.6], [3, 6, 60, 0.3, 0.62], [3, 6, 120, 0.5, 0.58], [3, 8, 180, 0.6, 0.55], [3, 8, 180, 0.8, 0.52], [4, 8, 120, 0.5, 0.54], [4, 8, 180, 0.7, 0.5], [4, 8, 180, 0.9, 0.48]];
+const FORMED = {};
+/** Casillas de la silueta: `pts`, todas, medidas desde el centro (el dibujo mide 1 de lado); `core`, las del trozo principal, sin brillos ni gotas sueltas. */
+function formOf(key) {
+  if (FORMED[key]) return FORMED[key];
+  const on = [...SHAPES[key]].flatMap(h => [8, 4, 2, 1].map(b => !!(parseInt(h, 16) & b))), seen = new Set(); let main = [];
+  on.forEach((v, i) => {
+    if (!v || seen.has(i)) return; const part = [i]; seen.add(i);
+    for (const q of part) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) { const x = q % SIDE + dx, y = Math.floor(q / SIDE) + dy, z = y * SIDE + x; if (x >= 0 && y >= 0 && x < SIDE && y < SIDE && on[z] && !seen.has(z)) { seen.add(z); part.push(z); } }
+    if (part.length > main.length) main = part;
+  });
+  const at = i => [(i % SIDE + 0.5) / SIDE - 0.5, (Math.floor(i / SIDE) + 0.5) / SIDE - 0.5], core = on.map(() => false); main.forEach(i => { core[i] = true; });
+  return (FORMED[key] = { pts: on.flatMap((v, i) => (v ? [at(i)] : [])), main: main.map(at), core });
+}
+const turned = (key, deg) => { const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); const f = formOf(key), spun = l => l.map(([x, y]) => [x * c - y * s, x * s + y * c]); return { deg, key, c, s, x: 0, y: 0, core: f.core, pts: spun(f.pts), main: spun(f.main) }; };
+const covers = (o, px, py) => { const x = px - o.x, y = py - o.y, u = Math.floor((x * o.c + y * o.s + 0.5) * SIDE), v = Math.floor((y * o.c - x * o.s + 0.5) * SIDE); return u >= 0 && v >= 0 && u < SIDE && v < SIDE && o.core[v * SIDE + u]; };
+/** Qué parte de `o` queda libre de los demás (de 0 a 1). */
+const shown = (o, others) => o.main.filter(([x, y]) => !others.some(k => covers(k, o.x + x, o.y + y))).length / o.main.length;
+/** Junta los objetos en una sola mancha: cada uno se acerca a otro ya puesto hasta pegarse o atravesarlo, sin llegar a taparlo. */
+function pile(r, keys, spin, cross, least) {
+  const put = [];
+  for (const key of keys) {
+    const o = turned(key, r.int(-spin, spin)); if (!put.length) { put.push(o); continue; }
+    const want = r.int(0, 99) < cross * 100 ? 1 - r.int(70, 82) / 100 : r.int(4, 9) / 100; let best = null;
+    for (let t = 0; t < 14 && !(best?.score >= 1); t++) {
+      const to = r.pick(put), a = (r.int(0, 359) * Math.PI) / 180; let d = 1;
+      for (; d > 0; d -= 0.05) { o.x = to.x + Math.cos(a) * d; o.y = to.y + Math.sin(a) * d; if (1 - shown(o, put) >= want) break; }
+      const touch = 1 - shown(o, put), worst = Math.min(1 - touch, ...put.map(k => shown(k, [o, ...put.filter(z => z !== k)]))), score = touch > 0.02 ? Math.min(1, worst / least) : 0;
+      if (!best || score > best.score) best = { score, x: o.x, y: o.y };
+    }
+    o.x = best.x; o.y = best.y; put.push(o);
+  }
+  // se encuadra la mancha completa
+  const xs = put.flatMap(o => o.pts.map(p => p[0] + o.x)), ys = put.flatMap(o => o.pts.map(p => p[1] + o.y)), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), z = Math.min(72, 88 / Math.max(x1 - x0, y1 - y0)), at = (v, lo, hi) => Math.round((50 + (v - (lo + hi) / 2) * z) * 10) / 10;
+  return { size: Math.round(z * 10) / 10, parts: put.map(o => [o.key, at(o.x, x0, x1), at(o.y, y0, y1), o.deg]), least: Math.min(...put.map(o => shown(o, put.filter(k => k !== o)))) };
+}
 export function shadowQuestions(r, level, rec = fresh) {
-  const [k, n, gap, spin] = MIX[level - 1], keys = byAge(r.shuffle(ITEMS), rec);
+  const [k, n, spin, cross, least] = MIX[level - 1], keys = byAge(r.shuffle(ITEMS), rec);
   return keys.slice(0, LEN).map(it => {
     const used = [it], near = o => used.some(u => u === o || alike(u.key, o.key));
     for (const o of r.shuffle(ITEMS)) if (used.length < k && !near(o)) used.push(o);
     // Arriba, los que no están se parecen más: son del mismo grupo que alguno de la sombra
     const kin = o => used.some(u => u.group === o.group), rest = r.shuffle(ITEMS.filter(o => !near(o))).sort((a, b) => (level < 4 ? 1 : level > 6 ? -1 : 0) * (kin(a) - kin(b)));
-    // Van en círculo y cada uno ocupa `size` del cuadro; `gap` es la distancia entre vecinos medida en objetos
-    const wide = gap / Math.sin(Math.PI / k), size = 1 / (1 + wide), from = r.int(0, 359), base = k === 2 ? r.pick([0, 0, 180, 30, -30, 90]) : from;
-    const parts = r.shuffle(used).map((o, i) => { const a = ((base + (i * 360) / k) * Math.PI) / 180; return [o.key, Math.round((50 + Math.cos(a) * wide * size * 50) * 10) / 10, Math.round((50 + Math.sin(a) * wide * size * 50) * 10) / 10, r.int(-spin, spin)]; });
+    let mix; for (let t = 0; t < 6 && !(mix?.least >= least); t++) { const m = pile(r, r.shuffle(used).map(o => o.key), spin, cross, least); if (!mix || m.least > mix.least) mix = m; }
+    const { parts, size } = mix;
     const names = parts.map(p => the(BY[p[0]]));
-    return { kind: 'shadow', mode: 'mix', diff: level < 4 ? 1 : level < 7 ? 2 : 3, q: `¿Qué ${k} objetos forman esta sombra?`, key: it.key, parts, size: Math.round(size * 1000) / 10,
+    return { kind: 'shadow', mode: 'mix', diff: level < 4 ? 1 : level < 7 ? 2 : 3, q: `¿Qué ${k} objetos forman esta sombra?`, key: it.key, parts, size,
       answer: parts.map(p => p[0]), options: r.shuffle([...used, ...rest.slice(0, n - k)]).map(o => o.key), told: 'Eran', told2: `${names.slice(0, -1).join(', ')} y ${names.at(-1)}` };
   });
 }
@@ -134,6 +170,6 @@ export const memoryStars = (cfg, misses) => (misses <= cfg.pairs ? 3 : misses <=
 export function kidSeconds(q, level) {
   const k = level - 1;
   if (q.kind === 'count') return Math.round(16 - k * 0.4); // sin contar los segundos de mirar (q.look)
-  if (q.kind === 'shadow') return Math.round(24 + q.parts.length * 4 - k);
+  if (q.kind === 'shadow') return Math.round(30 + q.parts.length * 4 - k);
   return Math.round(38 - k * 0.8);
 }

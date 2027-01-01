@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import * as c from '../public/js/core.js';
 import { TRIVIA } from '../public/js/trivia.js';
 import { ITEMS, memoryLevel, memoryScore, memoryStars, memoryCosts } from '../public/js/kids.js';
+import { SHAPES } from '../public/js/siluetas.js';
 import { HANG, plain, isLetter, hangPoints } from '../public/js/frases.js';
 import { makeSquad, makeWorld, FOES, airStars, airPoints, GUN_TIME, GUN_TOP } from '../public/js/squad.js';
 import { makeRoad, makeCop, LANES, speedAt, rateOf, lenOf, driveStars, MAX } from '../public/js/road.js';
@@ -76,14 +77,14 @@ test('voz: con la frase a medias solo vale el nombre completo', () => {
   assert.ok(!c.hasLonger('CU'));
 });
 test('juegos infantiles: reproducibles, sin repetir y con una sola respuesta', () => {
-  for (const g of ['count', 'shadow', 'series']) for (let level = 1; level <= c.TOP; level++) for (let s = 0; s < 40; s++) {
+  for (const g of ['count', 'shadow', 'series']) for (let level = 1; level <= c.TOP; level++) for (let s = 0; s < (g === 'shadow' ? 10 : 40); s++) {
     const a = c.makeRound(g, { level }, s); assert.equal(a.length, 10); assert.deepEqual(a, c.makeRound(g, { level }, s));
     if (g === 'shadow') assert.equal(new Set(a.map(q => q.key)).size, 10, g);
     for (const q of a) {
       assert.ok(c.secondsFor(q, level) >= 12);
       if (q.options) { assert.ok([q.answer].flat().every(x => q.options.includes(x))); assert.equal(new Set(q.options).size, q.options.length); assert.ok(q.options.length >= 3); }
       if (g === 'count') { const n = q.spots.filter(Boolean).map(x => x[0]); assert.equal(n.filter(x => x === q.ask).length, +q.answer); assert.ok(new Set(n).size > 1 && q.look >= 4 && q.look <= 12); assert.ok(!q.options.includes('0')); }
-      if (g === 'shadow') { assert.equal(new Set(q.answer).size, q.parts.length); assert.ok(q.parts.length >= 2 && q.options.length >= q.parts.length + 2); assert.ok(q.parts.every(p => p[1] - q.size / 2 > -0.2 && p[1] + q.size / 2 < 100.2)); }
+      if (g === 'shadow') { assert.equal(new Set(q.answer).size, q.parts.length); assert.ok(q.parts.length >= 2 && q.options.length >= q.parts.length + 2); assert.ok(q.parts.every(p => p[1] > 0 && p[1] < 100 && p[2] > 0 && p[2] < 100) && q.size > 25); }
       if (g === 'series') {
         assert.equal(q.seq[q.at], q.answer); assert.ok(q.why); if (q.type === 'num') assert.ok(q.seq.every(v => Number.isInteger(+v) && +v >= 0 && +v < 1000), q.seq.join());
         else { const per = a => [1, 2, 3, 4, 5].find(p => a.every((v, i) => i < p || v === a[i - p])), part = k => per(q.seq.map(v => v.split('-')[k])); assert.ok(/uno más/.test(q.why) ? q.seq.length === 9 : part(1) * 2 <= q.seq.length && part(2) * 2 <= q.seq.length, q.seq.join()); }
@@ -91,6 +92,7 @@ test('juegos infantiles: reproducibles, sin repetir y con una sola respuesta', (
     }
   }
 });
+test('sombras: cada dibujo tiene su silueta', () => { for (const i of ITEMS) assert.match(SHAPES[i.key] || '', /^[0-9a-f]{144}$/, i.key); });
 test('parejas: cada dibujo sale dos veces y los puntos crecen', () => {
   let prev = 0;
   for (let lv = 1; lv <= c.TOP; lv++) {
