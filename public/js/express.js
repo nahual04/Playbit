@@ -25,7 +25,7 @@ export function lobby(el, { back, play }) {
     const t = tints(list.map(p => p.avatar)); keep();
     mount(el, `<section class="page levels lobby k-board"><header><button class="round" data-do="back" aria-label="Volver al inicio">${icon('arrow-left')}</button><div><h1>Sabelotodo</h1><p>Tira el dado, responde y llega a la meta</p></div><canvas class="hd3" data-live="card-board" data-o='{"zoom":1.1,"sway":0.4}' aria-hidden="true"></canvas></header>
       ${save ? `<button class="resume" data-do="resume">${icon('play')}<span><b>Continuar la partida</b><small>${save.players.map(p => esc(p.name)).join(', ')}</small></span></button>` : ''}
-      <h2>Jugadores</h2><ul class="crew">${list.map((p, i) => `<li style="--p:${COLORS[i]}"><button class="face" data-do="face" data-v="${i}" ${p.me ? 'disabled' : ''} aria-label="${p.me ? 'Tu avatar' : 'Cambiar avatar'}">${img(skin({ avatar: p.avatar, tint: t[i] }), 160)}</button>
+      <div class="pickh"><h2>Jugadores</h2><button data-do="every">Dificultad para todos</button></div><ul class="crew">${list.map((p, i) => `<li style="--p:${COLORS[i]}"><button class="face" data-do="face" data-v="${i}" ${p.me ? 'disabled' : ''} aria-label="${p.me ? 'Tu avatar' : 'Cambiar avatar'}">${img(skin({ avatar: p.avatar, tint: t[i] }), 160)}</button>
         <div>${p.me ? `<b>${esc(p.name)}</b><small>Tú</small>` : `<input data-i="${i}" maxlength="12" value="${esc(p.name)}" aria-label="Nombre del jugador ${i + 1}" autocomplete="off">${p.bot ? '<small>Juega la app</small>' : ''}`}</div>
         <button class="lvp" data-do="level" data-v="${i}" aria-label="Preguntas: ${LEVELS[p.level - 1]}. Cambiar">${LEVELS[p.level - 1]}${icon('caret-right')}</button>${p.me ? '' : `<button class="round" data-do="drop" data-v="${i}" aria-label="Quitar a ${esc(p.name)}" ${list.length < 3 ? 'disabled' : ''}>${icon('x')}</button>`}</li>`).join('')}</ul>
       ${list.length < MAX_PLAYERS ? `<div class="add"><button data-do="add">${icon('user-plus')}Jugador</button><button data-do="bot">${icon('robot')}Robot</button></div>` : ''}
@@ -35,11 +35,25 @@ export function lobby(el, { back, play }) {
     $$('.crew input', el).forEach(f => { f.oninput = () => { list[+f.dataset.i].name = f.value.replace(/\s+/g, ' ').trimStart(); keep(); }; f.onkeydown = e => { if (e.key === 'Enter') f.blur(); }; });
   };
   const add = bot => { const free = open().filter(a => !list.some(p => p.avatar === a)); list.push({ name: bot ? NAMES.find(n => !list.some(p => p.name === n)) || 'Robot' : `Jugador ${list.length + 1}`, avatar: free[0] || 'zorro', bot, level: 1 }); sound('go'); draw(); };
+  /** Dificultad: se marca para quién (todos o algunos) y, al tocar un nivel, se aplica a los marcados. */
+  const levels = (start, from) => {
+    const t = tints(list.map(p => p.avatar)), on = new Set(start), nm = (p, i) => esc(p.name.trim() || `Jugador ${i + 1}`);
+    const html = () => {
+      const all = on.size === list.length, now = [...new Set([...on].map(i => list[i].level))], mine = [...on].some(i => list[i].me);
+      const row = (a, b) => LEVELS.slice(a, b).map((n, i) => `<button data-do="lv" data-v="${a + i + 1}" aria-pressed="${now.length === 1 && now[0] === a + i + 1}"><b>${n}</b>${mine ? `<small>+${PRIZE[a + i + 1]} por acierto</small>` : ''}</button>`).join('');
+      return `<div class="pad20 lvs"><h2>Dificultad</h2><div class="whoh"><h3>¿Para quién?</h3><button data-do="wall" aria-pressed="${all}">${all ? icon('check') : ''}Todos</button></div>
+        <div class="who" role="group" aria-label="Para quién">${list.map((p, i) => `<button data-do="who" data-v="${i}" aria-pressed="${on.has(i)}">${img(skin({ avatar: p.avatar, tint: t[i] }), 96)}<span><b>${nm(p, i)}</b><small>${LEVELS[p.level - 1]}</small></span>${on.has(i) ? `<u>${icon('check')}</u>` : ''}</button>`).join('')}</div>
+        <h3>Para toda la familia</h3><div class="lvg">${row(0, 3)}</div><h3>Para adultos</h3><div class="lvg">${row(3, 6)}</div></div>`;
+    };
+    const again = q => { s.set(html()); $(q, s.el).focus({ preventScroll: true }); };
+    const s = sheet(html(), {
+      who: i => { if (on.has(+i) && on.size < 2) { sound('no'); return toast('Deja al menos un jugador'); } on.has(+i) ? on.delete(+i) : on.add(+i); again(`[data-do=who][data-v="${i}"]`); },
+      wall: () => { list.forEach((_, i) => on.add(i)); again('[data-do=wall]'); },
+      lv: n => { on.forEach(i => { list[i].level = +n; }); s.close(); draw(); $(from, el).focus({ preventScroll: true }); toast(`${LEVELS[n - 1]} para ${on.size === list.length ? 'todos' : on.size > 1 ? `${on.size} jugadores` : nm(list[[...on][0]], [...on][0])}`); },
+    }, { label: 'Dificultad de las preguntas' });
+  };
   const acts = {
-    back, add: () => add(false), bot: () => add(true), drop: v => { list.splice(+v, 1); draw(); }, level: v => {
-      const p = list[+v], row = (a, b) => LEVELS.slice(a, b).map((n, i) => `<button data-do="lv" data-v="${a + i + 1}" aria-pressed="${p.level === a + i + 1}"><b>${n}</b><small>${p.me ? `+${PRIZE[a + i + 1]} por acierto` : ''}</small></button>`).join('');
-      const s = sheet(`<div class="pad20 lvs"><h2>Preguntas para ${esc(p.name)}</h2><h3>Para toda la familia</h3><div>${row(0, 3)}</div><h3>Para adultos</h3><div>${row(3, 6)}</div></div>`, { lv: n => { p.level = +n; s.close(); draw(); $(`[data-do=level][data-v="${v}"]`, el).focus({ preventScroll: true }); } }, { label: 'Dificultad de las preguntas' });
-    },
+    back, add: () => add(false), bot: () => add(true), drop: v => { list.splice(+v, 1); draw(); }, level: v => levels([+v], `[data-do=level][data-v="${v}"]`), every: () => levels(list.map((_, i) => i), '[data-do=every]'),
     all: () => { table.cats = themesOf(); draw(); },
     cat: k => { const on = table.cats.includes(k); if (on && table.cats.length < 2) { sound('no'); return toast('Deja al menos un tema activo'); } table.cats = themesOf(on ? table.cats.filter(c => c !== k) : [...table.cats, k]); draw(); $(`[data-do=cat][data-v="${k}"]`, el).focus({ preventScroll: true }); },
     len: v => { table.length = v; draw(); },
