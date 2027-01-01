@@ -52,8 +52,8 @@ export function playRound({ el, game, cfg, seed, versus, onScore, onEnd, onQuit 
     <div class="stage"></div><div class="fb" aria-live="assertive"></div></section>`, { quit: () => onQuit(), next: () => next() });
   const root = $('.game', el), stage = $('.stage', el), fb = $('.fb', el);
   // En un reto el tiempo no se para nunca (salvo mientras carga la bandera o se pide permiso del micrófono)
-  const clk = countdown({ paused: () => held || (!versus && (document.hidden || $('#layer').childElementCount > 0)), onTick: (l, t) => paintTime(el, l, t, x => String(Math.ceil(x / 1000))), onEnd: () => { if (open) { api.late?.(); answer(false, { title: '¡Se acabó el tiempo!' }); } } });
-  const api = {};
+  const clk = countdown({ paused: () => held || (!versus && (document.hidden || $('#layer').childElementCount > 0)), onTick: (l, t) => { paintTime(el, l, t, x => String(Math.ceil(x / 1000))); if (api.look) $('.clockbar', el).classList.remove('hot'); }, onEnd: () => { if (api.look) api.look(); else if (open) { api.late?.(); answer(false, { title: '¡Se acabó el tiempo!' }); } } });
+  const api = {}; // look: función que termina el rato de mirar, antes de la pregunta
   if (game === 'flags') qs.forEach(q => loadFlag(q.code).catch(() => {})); // precarga
 
   function answer(ok, extra = {}) {
@@ -64,12 +64,12 @@ export function playRound({ el, game, cfg, seed, versus, onScore, onEnd, onQuit 
     $$('.segs i', el)[n].className = ok ? 'ok' : 'no'; sound(ok ? 'ok' : 'no');
     if (ok) countUp($('.pts b', el), points, { from: points - p, ms: 450 });
     else { lives--; const h = $('.hearts', el); h.outerHTML = heartsHtml(lives); $$('.hearts i', el)[lives].classList.add('gone'); }
-    $$('.opt', stage).forEach(o => { o.disabled = true; if (o.dataset.v === q.answer) o.classList.add('ok'); });
+    $$('.opt', stage).forEach(o => { o.disabled = true; if ([q.answer].flat().includes(o.dataset.v)) o.classList.add('ok'); });
     root.classList.add(ok ? 'right' : 'wrong');
     const told = q.kind === 'flag' ? `Es la bandera de <b>${esc(q.answer)}</b>` : q.told ? `${q.told} ${q.type === 'forma' ? img(q.answer, 128) : `<b>${esc(q.told2 || q.answer)}</b>`}` : `La respuesta es <b>${esc(q.answer)}</b>`;
     fb.innerHTML = `<button class="card4 ${ok ? 'ok' : 'no'}" data-do="next"><span class="ic">${icon(ok ? 'check' : 'x')}</span><strong>${ok ? ['¡Correcto!', '¡Genial!', '¡Muy bien!'][n % 3] : extra.title || 'Incorrecto'}</strong>
-      ${ok ? `<em>+${p}</em>` : ''}${ok && q.kind !== 'flag' ? '' : `<span class="told">${told}</span>`}${ok ? '' : `<small>${lives ? (lives === 1 ? 'Te queda 1 oportunidad' : `Te quedan ${lives} oportunidades`) : 'Sin oportunidades'}</small>`}<u aria-hidden="true"></u></button>`; paint(fb); reveal?.(); reveal = null;
-    const ms = ok ? 1500 : 2700; fb.firstElementChild.style.setProperty('--ms', ms + 'ms');
+      ${ok ? `<em>+${p}</em>` : ''}${ok && q.kind !== 'flag' ? '' : `<span class="told">${told}</span>`}${!ok && q.why ? `<span class="why">${esc(q.why)}</span>` : ''}${ok ? '' : `<small>${lives ? (lives === 1 ? 'Te queda 1 oportunidad' : `Te quedan ${lives} oportunidades`) : 'Sin oportunidades'}</small>`}<u aria-hidden="true"></u></button>`; paint(fb); reveal?.(); reveal = null;
+    const ms = ok ? (q.kind === 'shadow' ? 2000 : 1500) : q.why || q.kind === 'shadow' ? 4200 : 2700; fb.firstElementChild.style.setProperty('--ms', ms + 'ms');
     if (ok) burst(fb, { n: 26, y: 0.5, power: 0.7 });
     advance = setTimeout(next, ms);
   }
@@ -83,13 +83,13 @@ export function playRound({ el, game, cfg, seed, versus, onScore, onEnd, onQuit 
     const q = qs[n]; api.drop?.(); if (questionId(q)) markSeen(game, [questionId(q)]);
     $$('.segs i', el).forEach((s, i) => { if (i === n) s.className = 'now'; });
     const show = { flag: { swipe, choice: flagChoice, voice }[q.mode], trivia: choice, math: q.mode === 'write' ? write : choice, count, shadow, series }[q.kind];
-    held = false; api.late = null; open = true;
+    held = false; api.late = api.look = null; open = true;
     stop = show(q) || (() => {});
     if (!calm()) stage.animate([{ opacity: 0, transform: 'translateX(60px) rotate(1.5deg)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,1.2,.3,1)' });
-    clk.start(secondsFor(q, lv));
-    if (q.told) { const t = q.say || q.q; if (t !== lastSaid) speak(lastSaid = t); } // quien aún no lee, lo escucha
+    clk.start(q.look || secondsFor(q, lv));
+    if (q.told && !q.look) { const t = q.say || q.q; if (t !== lastSaid) speak(lastSaid = t); } // quien aún no lee, lo escucha
   }
-  const level = q => `<p class="lv"><span>${esc(q.kind === 'trivia' ? TRIVIA_CATS[q.cat] : { swipe: 'Verdadero o falso', choice: 'Elige la respuesta', voice: 'Con la voz', write: 'Escribe el resultado', shadow: 'Mira la sombra', inverse: 'Busca su sombra' }[q.type === 'otros' || q.type === 'todos' ? q.type : q.mode] || { otros: 'Fíjate bien', todos: 'Cuéntalos todos' }[q.type])}</span><span>+${pointsFor(lv, q.mode)}</span></p>`;
+  const level = q => `<p class="lv"><span>${esc(q.kind === 'trivia' ? TRIVIA_CATS[q.cat] : { swipe: 'Verdadero o falso', choice: 'Elige la respuesta', voice: 'Con la voz', write: 'Escribe el resultado', mix: 'Mira la sombra' }[q.mode])}</span><span>+${pointsFor(lv, q.mode)}</span></p>`;
 
   /* bandera 3D ondeando; si no hay WebGL o falla la carga, imagen normal */
   function flag(host, q) {
@@ -161,18 +161,37 @@ export function playRound({ el, game, cfg, seed, versus, onScore, onEnd, onQuit 
   const head = q => `<div class="top">${level(q)}<div class="qh"><h1>${esc(q.q)}</h1>${window.speechSynthesis ? `<button class="ear" aria-label="Escuchar la pregunta">${icon('speaker-high')}</button>` : ''}</div></div>`;
   const ear = q => { const b = $('.ear', stage); if (b) b.onclick = () => speak(q.say || q.q, true); paint(stage); };
   const nameOf = k => itemOf(k)?.word || k.replace('pieza-', '').replace('-', ' ');
-  const picHtml = (q, cls = '') => `<div class="opts pics n${q.options.length} ${cls}">${q.options.map((o, i) => `<button class="opt" data-v="${esc(o)}" aria-label="${cls ? 'Sombra ' + (i + 1) : esc(nameOf(o))}">${img(o, 192)}</button>`).join('')}</div>`;
+  const picHtml = q => `<div class="opts pics n${q.options.length}">${q.options.map(o => `<button class="opt" data-v="${esc(o)}" aria-label="${esc(nameOf(o))}">${img(o, 192)}</button>`).join('')}</div>`;
   const bigHtml = q => `<div class="opts nums n${q.options.length}">${q.options.map(o => `<button class="opt" data-v="${esc(o)}"><span>${esc(o)}</span></button>`).join('')}</div>`;
 
+  /* primero se miran los dibujos; al acabar ese tiempo desaparecen y llega la pregunta */
   function count(q) {
-    stage.innerHTML = `${head(q)}<div class="field" style="--c:${q.cols};--r:${q.spots.length / q.cols}">${q.spots.map(s => (s ? `<span style="transform:translate(${s[1]}%,${s[2]}%) rotate(${s[3]}deg)">${img(s[0], 128)}</span>` : '<span></span>')).join('')}</div>${bigHtml(q)}`;
-    ear(q); return options(q);
+    stage.innerHTML = `<div class="top"><p class="lv"><span>Después desaparecen</span><span>+${pointsFor(lv, q.mode)}</span></p><div class="qh"><h1>Míralos y recuerda cuántos hay</h1></div></div>
+      <div class="field" style="--c:${q.cols};--r:${q.spots.length / q.cols}">${q.spots.map(s => (s ? `<span data-k="${s[0]}" style="transform:translate(${s[1]}%,${s[2]}%) rotate(${s[3]}deg)">${img(s[0], 128)}</span>` : '<span></span>')).join('')}</div><div class="opts one"><button class="btn done">Ya los conté</button></div>`;
+    const field = $('.field', stage), box = stage.lastElementChild, pics = $$('img', field), t0 = performance.now(); let off = () => {}, gone = false; paint(stage);
+    if (!n) speak(lastSaid = 'Míralos y recuerda cuántos hay');
+    // el tiempo de mirar empieza cuando ya están todos dibujados
+    held = true; const wait = setInterval(() => { if (pics.every(i => i.classList.contains('in')) || performance.now() - t0 > 5000) { clearInterval(wait); held = false; } }, 60);
+    const ask = api.look = () => {
+      if (gone || dead) return; gone = true; api.look = null; clearInterval(wait); held = false; sound('whoosh');
+      $('.top', stage).outerHTML = head(q); field.classList.add('hide'); field.insertAdjacentHTML('beforeend', `<div class="asked">${img(q.ask, 256)}</div>`); box.outerHTML = bigHtml(q); ear(q); off = options(q);
+      reveal = () => { field.classList.remove('hide'); $('.asked', field).remove(); $$('[data-k]', field).forEach(x => x.classList.toggle('off', x.dataset.k !== q.ask)); };
+      clk.start(secondsFor(q, lv)); speak(lastSaid = q.q);
+    };
+    $('.done', box).onclick = ask; return () => { clearInterval(wait); off(); };
   }
+  /* varios objetos pintados de negro, uno sobre otro; se escogen todos y se comprueba */
   function shadow(q) {
-    const inv = q.mode === 'inverse';
-    stage.innerHTML = `${head(q)}<div class="panel${inv ? '' : ' dark'}"><span style="rotate:${q.turn}deg">${img(q.key, 384)}</span></div>${picHtml(q, inv ? 'dark' : '')}`;
-    reveal = () => { $('.panel', stage).classList.remove('dark'); $('.panel span', stage).style.rotate = '0deg'; $('.opts', stage).classList.remove('dark'); };
-    ear(q); return options(q);
+    const k = q.answer.length, on = new Set();
+    stage.innerHTML = `${head(q)}<div class="panel dark mix"><span>${q.parts.map(([key, x, y, a]) => `<i style="left:${x}%;top:${y}%;width:${q.size}%;rotate:${a}deg">${img(key, 256)}</i>`).join('')}</span></div><div class="choose">${picHtml(q)}<button class="btn wide check" disabled></button></div>`;
+    const opts = $$('.opt', stage), go = $('.check', stage);
+    const show = () => { opts.forEach(b => { const v = on.has(b.dataset.v); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); }); go.disabled = on.size < k; go.textContent = on.size < k ? `Llevas ${on.size} de ${k}` : 'Comprobar'; };
+    const tap = b => { if (!open) return; const v = b.dataset.v; if (on.has(v)) on.delete(v); else if (on.size < k) on.add(v); else return go.animate([{ transform: 'none' }, { transform: 'scale(1.05)' }, { transform: 'none' }], 250); sound('key'); show(); };
+    const check = () => { if (!open || on.size < k) return; opts.forEach(b => { if (on.has(b.dataset.v) && !q.answer.includes(b.dataset.v)) b.classList.add('no'); }); answer(q.answer.every(v => on.has(v)), { title: 'No eran esos' }); };
+    opts.forEach(b => (b.onclick = () => tap(b))); go.onclick = check; show();
+    reveal = () => { go.disabled = true; $('.panel', stage).classList.remove('dark'); };
+    const key = e => { const b = opts[+e.key - 1]; if (b) { e.preventDefault(); tap(b); } else if (e.key === 'Enter' && !e.target.closest?.('button')) check(); };
+    document.addEventListener('keydown', key); ear(q); return () => document.removeEventListener('keydown', key);
   }
   function series(q) {
     const num = q.type === 'num', cell = v => (num ? `<b>${v}</b>` : img(v, 160));

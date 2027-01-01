@@ -37,7 +37,7 @@ export function levelInfo(pts) {
 
 /* ---------- niveles de cada juego: 1 (fácil) a 10 (difícil) ---------- */
 export const TOP = 10, LIVES = 3, ROUND_LEN = 10, VERSUS_BONUS = 50;
-const MULT = { swipe: 0.6, choice: 1, voice: 1.6, write: 1.4, spell: 1.4, inverse: 1.2 };
+const MULT = { swipe: 0.6, choice: 1, voice: 1.6, write: 1.4, spell: 1.4, inverse: 1.2, mix: 1.2 };
 export const pointsFor = (level, mode = 'choice') => Math.round((10 + (level - 1) * 5) * (MULT[mode] ?? 1));
 /** Reparto de preguntas fáciles, medias y difíciles (1-3) de un nivel, de menos a más. */
 export function ladder(level, n = ROUND_LEN) {

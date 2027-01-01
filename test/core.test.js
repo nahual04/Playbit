@@ -81,9 +81,13 @@ test('juegos infantiles: reproducibles, sin repetir y con una sola respuesta', (
     if (g === 'shadow') assert.equal(new Set(a.map(q => q.key)).size, 10, g);
     for (const q of a) {
       assert.ok(c.secondsFor(q, level) >= 12);
-      if (q.options) { assert.ok(q.options.includes(q.answer)); assert.equal(new Set(q.options).size, q.options.length); assert.ok(q.options.length >= 3); }
-      if (g === 'count') { const n = q.spots.filter(Boolean); assert.ok(q.type === 'todos' ? n.length === +q.answer : [...new Set(n.map(x => x[0]))].some(k => n.filter(x => x[0] === k).length === +q.answer)); }
-      if (g === 'series') { assert.equal(q.seq[q.at], q.answer); if (q.type === 'num') assert.ok(q.seq.every(v => +v >= 0)); else { const p = [2, 3, 4].find(p => q.seq.every((v, i) => i < p || v === q.seq[i - p])); assert.ok(p && q.seq.length >= p * 2, 'el patrón se ve dos veces'); } }
+      if (q.options) { assert.ok([q.answer].flat().every(x => q.options.includes(x))); assert.equal(new Set(q.options).size, q.options.length); assert.ok(q.options.length >= 3); }
+      if (g === 'count') { const n = q.spots.filter(Boolean).map(x => x[0]); assert.equal(n.filter(x => x === q.ask).length, +q.answer); assert.ok(new Set(n).size > 1 && q.look >= 4 && q.look <= 12); assert.ok(!q.options.includes('0')); }
+      if (g === 'shadow') { assert.equal(new Set(q.answer).size, q.parts.length); assert.ok(q.parts.length >= 2 && q.options.length >= q.parts.length + 2); assert.ok(q.parts.every(p => p[1] - q.size / 2 > -0.2 && p[1] + q.size / 2 < 100.2)); }
+      if (g === 'series') {
+        assert.equal(q.seq[q.at], q.answer); assert.ok(q.why); if (q.type === 'num') assert.ok(q.seq.every(v => Number.isInteger(+v) && +v >= 0 && +v < 1000), q.seq.join());
+        else { const per = a => [1, 2, 3, 4, 5].find(p => a.every((v, i) => i < p || v === a[i - p])), part = k => per(q.seq.map(v => v.split('-')[k])); assert.ok(/uno más/.test(q.why) ? q.seq.length === 9 : part(1) * 2 <= q.seq.length && part(2) * 2 <= q.seq.length, q.seq.join()); }
+      }
     }
   }
 });

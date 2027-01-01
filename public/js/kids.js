@@ -21,72 +21,98 @@ const LEN = 10;
 const fresh = () => 0, byAge = (l, rec) => l.map(i => [rec(i.key), i]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
 
 /** Números cercanos al correcto, sin negativos ni repetidos. */
-function nearby(r, n, k, steps = [1, -1, 2, -2, 3, -3]) {
+function nearby(r, n, k, steps = [1, -1, 2, -2, 3, -3], min = 0) {
   const o = new Set([n]);
-  for (const s of [...r.shuffle(steps), 4, 5, 6, 7]) if (o.size < k && n + s >= 0) o.add(n + s);
+  for (const s of [...r.shuffle(steps), 4, 5, 6, 7]) if (o.size < k && n + s >= min) o.add(n + s);
   return r.shuffle([...o]).map(String);
 }
 
-/* ---------- contar ---------- */
+/* ---------- contar de memoria: los dibujos se ven unos segundos, desaparecen y se pregunta por uno de ellos ---------- */
+// [clases de objeto, mínimo y máximo de dibujos], por nivel
+const CROWD = [[2, 3, 4], [2, 4, 5], [2, 5, 7], [3, 6, 8], [3, 7, 9], [3, 8, 11], [4, 9, 12], [4, 11, 14], [5, 12, 15], [5, 14, 18]];
 export function countQuestions(r, level) {
-  const k = level - 1, min = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15][k], max = [5, 6, 8, 10, 12, 14, 16, 20, 24, 28][k];
-  const keys = r.shuffle(ITEMS.filter(i => i.count)); let prev = 0;
-  return Array.from({ length: LEN }, (_, i) => {
-    let n; do n = r.int(min, max); while (n === prev); prev = n;
-    const a = keys[i * 2], b = keys[i * 2 + 1];
-    // Desde el nivel 3 hay otro objeto que despista; desde el 6, a veces se cuentan todos
-    const type = level < 3 ? 'solo' : level < 6 ? ['solo', 'otros'][i % 2] : ['otros', 'todos', 'solo'][i % 3];
-    const extra = type === 'solo' ? 0 : type === 'todos' ? r.int(1, n - 1) : r.int(2, Math.max(2, Math.ceil(n / 2)));
-    const list = [...Array(type === 'todos' ? n - extra : n).fill(a.key), ...Array(extra).fill(b.key)];
-    const cols = Math.max(2, Math.ceil(Math.sqrt(list.length * 1.1))), cells = Math.ceil((list.length * 1.12) / cols) * cols;
-    const spots = r.shuffle([...list, ...Array(cells - list.length).fill('')]).map(key => (key ? [key, r.int(-9, 9), r.int(-9, 9), r.int(-14, 14)] : null));
-    const q = type === 'todos' ? '¿Cuántos dibujos hay en total?' : `¿Cuánt${a.g === 'f' ? 'as' : 'os'} ${a.plural} hay?`;
-    return { kind: 'count', mode: 'choice', type, diff: level < 4 ? 1 : level < 8 ? 2 : 3, q, spots, cols, answer: String(n), options: nearby(r, n, 4), told: 'Hay' };
+  const [kinds, min, max] = CROWD[level - 1]; let bag = [], prev = '';
+  return Array.from({ length: LEN }, () => {
+    if (bag.length < kinds) bag = r.shuffle(ITEMS.filter(i => i.count));
+    const its = bag.splice(0, kinds), n = its.map(() => 1), total = r.int(min, max);
+    for (let left = total - kinds; left;) { const i = r.int(0, kinds - 1); if (n[i] < 7) { n[i]++; left--; } }
+    let a = r.int(0, kinds - 1); if (String(n[a]) === prev) a = (a + 1) % kinds; prev = String(n[a]); // que la respuesta no se repita siempre
+    const list = its.flatMap((it, i) => Array(n[i]).fill(it.key)), it = its[a];
+    const cols = Math.max(2, Math.ceil(Math.sqrt(total * 1.1))), cells = Math.ceil((total * 1.12) / cols) * cols;
+    const spots = r.shuffle([...list, ...Array(cells - total).fill('')]).map(key => (key ? [key, r.int(-9, 9), r.int(-9, 9), r.int(-14, 14)] : null));
+    return { kind: 'count', mode: 'choice', diff: level < 4 ? 1 : level < 8 ? 2 : 3, q: `¿Cuánt${it.g === 'f' ? 'as' : 'os'} ${it.plural} aparecieron?`, ask: it.key, look: Math.round(3.5 + total * 0.55 - (level - 1) * 0.25),
+      spots, cols, answer: prev, options: nearby(r, n[a], 4, undefined, 1), told: 'Había' };
   });
 }
 
-/* ---------- sombras ---------- */
-const ALIKE = [['avatar:gato', 'avatar:zorro'], ['luna', 'queso'], ['avatar:dino', 'avatar:gato'], ['vela', 'faro'], ['pluma', 'pencil'], ['trofeo:corona', 'castillo'], ['hoja', 'arbol'], ['globe', 'balon'], ['globe', 'sol'], ['globe', 'trofeo:planeta'], ['antorcha', 'vela'], ['antorcha', 'faro'], ['antorcha', 'helado'], ['flauta', 'pencil'], ['flauta', 'pluma'], ['gota', 'globo'], ['trofeo:planeta', 'balon']]; // siluetas parecidas
+/* ---------- sombras: varios objetos juntos forman una sola sombra y hay que escoger con cuáles se hizo ---------- */
+const ALIKE = [['avatar:gato', 'avatar:zorro'], ['luna', 'queso'], ['avatar:dino', 'avatar:gato'], ['vela', 'faro'], ['pluma', 'pencil'], ['trofeo:corona', 'castillo'], ['hoja', 'arbol'], ['globe', 'balon'], ['globe', 'sol'], ['globe', 'trofeo:planeta'], ['antorcha', 'vela'], ['antorcha', 'faro'], ['antorcha', 'helado'], ['flauta', 'pencil'], ['flauta', 'pluma'], ['gota', 'globo'], ['trofeo:planeta', 'balon'], ['lupa', 'raqueta'], ['manzana', 'balon'], ['manzana', 'globe']]; // siluetas parecidas
 const alike = (a, b) => ALIKE.some(p => p.includes(a) && p.includes(b));
+// [objetos en la sombra, opciones, separación entre ellos (menos es más encimados), giro máximo], por nivel
+const MIX = [[2, 4, 0.66, 0], [2, 5, 0.58, 0], [2, 6, 0.5, 15], [3, 6, 0.62, 0], [3, 6, 0.57, 20], [3, 6, 0.52, 30], [3, 8, 0.54, 40], [4, 8, 0.58, 20], [4, 8, 0.56, 40], [4, 8, 0.54, 60]];
 export function shadowQuestions(r, level, rec = fresh) {
-  const k = level < 4 ? 3 : level < 7 ? 4 : 6, keys = byAge(r.shuffle(ITEMS), rec);
-  return keys.slice(0, LEN).map((it, i) => {
-    const rest = r.shuffle(ITEMS.filter(o => o !== it && !alike(o.key, it.key)));
-    // Al principio las otras opciones son de otros grupos; luego, del mismo
-    const other = rest.sort((a, b) => (level < 4 ? 1 : -1) * ((a.group === it.group) - (b.group === it.group)));
-    const mode = i % 2 ? 'inverse' : 'shadow';
-    return { kind: 'shadow', mode, diff: level < 4 ? 1 : level < 7 ? 2 : 3, q: mode === 'shadow' ? '¿De quién es esta sombra?' : '¿Cuál es su sombra?', key: it.key, turn: level > 7 && mode === 'shadow' ? r.pick([90, 180, -90]) : 0,
-      answer: it.key, options: r.shuffle([it, ...other.slice(0, k - 1)]).map(o => o.key), told: 'Es', told2: the(it) };
+  const [k, n, gap, spin] = MIX[level - 1], keys = byAge(r.shuffle(ITEMS), rec);
+  return keys.slice(0, LEN).map(it => {
+    const used = [it], near = o => used.some(u => u === o || alike(u.key, o.key));
+    for (const o of r.shuffle(ITEMS)) if (used.length < k && !near(o)) used.push(o);
+    // Arriba, los que no están se parecen más: son del mismo grupo que alguno de la sombra
+    const kin = o => used.some(u => u.group === o.group), rest = r.shuffle(ITEMS.filter(o => !near(o))).sort((a, b) => (level < 4 ? 1 : level > 6 ? -1 : 0) * (kin(a) - kin(b)));
+    // Van en círculo y cada uno ocupa `size` del cuadro; `gap` es la distancia entre vecinos medida en objetos
+    const wide = gap / Math.sin(Math.PI / k), size = 1 / (1 + wide), from = r.int(0, 359), base = k === 2 ? r.pick([0, 0, 180, 30, -30, 90]) : from;
+    const parts = r.shuffle(used).map((o, i) => { const a = ((base + (i * 360) / k) * Math.PI) / 180; return [o.key, Math.round((50 + Math.cos(a) * wide * size * 50) * 10) / 10, Math.round((50 + Math.sin(a) * wide * size * 50) * 10) / 10, r.int(-spin, spin)]; });
+    const names = parts.map(p => the(BY[p[0]]));
+    return { kind: 'shadow', mode: 'mix', diff: level < 4 ? 1 : level < 7 ? 2 : 3, q: `¿Qué ${k} objetos forman esta sombra?`, key: it.key, parts, size: Math.round(size * 1000) / 10,
+      answer: parts.map(p => p[0]), options: r.shuffle([...used, ...rest.slice(0, n - k)]).map(o => o.key), told: 'Eran', told2: `${names.slice(0, -1).join(', ')} y ${names.at(-1)}` };
   });
 }
 
 /* ---------- series ---------- */
 const FORMS = ['bola', 'cubo', 'cono', 'estrella', 'corazon', 'aro'], TINTS = ['rojo', 'azul', 'amarillo', 'verde', 'morado'];
-const PATTERNS = [['AB'], ['AB', 'AAB'], ['ABC', 'AAB'], ['ABB', 'ABC'], ['AABB', 'ABC', 'ABCB'], ['ABBA', 'ABCB'], ['ABCD', 'ABBA'], ['AABC', 'ABCD'], ['ABCA', 'ABBC'], ['ABAC', 'ABCA', 'ABBC']];
-// pasos de las series de números, por nivel (desde el 4): suma fija, varias sumas alternas, o 'x2' para doblar
-const STEPS = { 4: [[1], [2]], 5: [[2], [5], [10]], 6: [[3], [5], [-1]], 7: [[10], [-2], [4]], 8: [[-3], [6], 'x2'], 9: [[2, 3], [-5], [7], 'x2'], 10: [[2, 5], [1, 2, 3, 4, 5, 6], [-7], [10, -1], 'x2'] };
+/* Con dibujos: un patrón de letras que se repite; 'f2c3' = la forma cambia cada 2 y el color cada 3, por separado; 'crece' = A B AA B AAA B; 'estira' = A B A BB A BBB */
+const PATTERNS = [['ABC', 'AAB', 'ABB'], ['AABB', 'ABCB', 'ABAC'], ['ABBA', 'AABC', 'f2c3', 'crece'], ['f2c3', 'f3c2', 'crece', 'ABCD'], ['f3c2', 'f2c3', 'estira', 'ABBC'], ['f3c2', 'f2c3', 'crece', 'AABAB'], ['f3c2', 'f2c3', 'estira', 'ABCAC'], ['f3c4', 'f3c2', 'crece', 'AABCB'], ['f4c3', 'f3c4', 'f3c2', 'estira', 'ABACB'], ['f4c3', 'f3c4', 'f2c5', 'f5c2', 'ABBAC']];
+const cyc = (a, n) => Array.from({ length: n }, (_, i) => a[i % a.length]);
+const grown = [...'ABAABAAAB'], stretched = [...'ABABBABBB'];
+/* Con números: cada regla da la serie y, para quien falle, en qué consistía */
+const signed = v => (v < 0 ? `restar ${-v}` : `sumar ${v}`), low = st => Math.max(0, -Math.min(0, ...st.map((_, i) => st.slice(0, i + 1).reduce((a, b) => a + b, 0))));
+const adds = (...st) => r => { // sumas que se turnan
+  const n = st.length === 1 ? 5 : st.length === 2 ? 7 : 8, all = cyc(st, n - 1), s = [r.int(1, 20) + low(all)]; for (const v of all) s.push(s.at(-1) + v); return [s, st.map(signed).join(', luego ').replace(/^./, c => c.toUpperCase())];
+};
+const times = (m, p = 0) => r => { const s = [r.int(p < 0 ? 2 : 1, m > 2 ? 3 : 5)]; while (s.length < (m > 2 ? 5 : 6)) s.push(s.at(-1) * m + p); return [s, `Multiplicar por ${m}${p ? ` y ${signed(p)}` : ''}`]; };
+const half = r => { const s = [r.pick([1, 2, 3, 4, 5]) * 32]; while (s.length < 6) s.push(s.at(-1) / 2); return [s, 'Cada vez, la mitad']; };
+const grow = (from, by) => r => { const s = [r.int(1, 15)]; for (let i = 0; i < 5; i++) s.push(s.at(-1) + from + i * by); return [s, `Se suma ${from}, ${from + by}, ${from + 2 * by} y así`]; };
+const shrink = r => { const s = [r.int(30, 60)]; for (let i = 0; i < 6; i++) s.push(s.at(-1) - 7 + i); return [s, 'Se resta 7, 6, 5 y así']; };
+const twin = (x, y) => r => { let a = r.int(1, 9) + low(cyc([x], 3)), b = r.int(20, 50); const s = []; for (let i = 0; i < 4; i++, a += x, b += y) s.push(a, b); return [s, `Son dos series turnadas: una va ${x > 0 ? '+' : '−'}${Math.abs(x)} y la otra ${y > 0 ? '+' : '−'}${Math.abs(y)}`]; };
+const both = (m, p) => r => { const s = [p < -1 ? r.int(4, 7) : r.int(2, 5)]; while (s.length < 7) s.push(s.length % 2 ? s.at(-1) * m : s.at(-1) + p); return [s, `Multiplicar por ${m} y luego ${signed(p)}`]; };
+const sum2 = r => { const s = [r.int(1, 5), r.int(2, 8)]; while (s.length < 7) s.push(s.at(-1) + s.at(-2)); return [s, 'Cada número es la suma de los dos anteriores']; };
+const square = r => { const a = r.int(1, 5); return [Array.from({ length: 6 }, (_, i) => (a + i) ** 2), 'Cada número por sí mismo: 2 × 2, 3 × 3, 4 × 4…']; };
+const RULES = [[adds(1), adds(2)], [adds(2), adds(-1), adds(5), adds(10)], [adds(3), adds(-2), adds(1, 2), adds(10)], [adds(1, 2), adds(2, -1), adds(-3), times(2), adds(4)], [adds(2, 3), adds(5, -1), grow(1, 1), times(2), twin(1, 1)], [adds(3, -1), adds(10, -2), grow(1, 1), twin(1, -1), twin(2, 1), half],
+  [twin(2, -1), adds(-2, 5), grow(2, 2), times(3), half, shrink], [twin(3, -2), sum2, times(2, 1), adds(1, 2, 3), shrink, both(2, 1)], [sum2, square, twin(5, -3), times(2, -1), both(2, -1), adds(4, -1, 2), grow(3, 2)], [square, sum2, times(3, -1), both(2, -3), twin(7, -4), adds(6, -4, 3), times(2, 3), grow(1, 3)]];
 export function seriesQuestions(r, level, rec = fresh) {
-  const seen = new Set(); let tries = 0;
+  const seen = new Set(), turn = r.shuffle(PATTERNS[level - 1]), rule = r.shuffle(RULES[level - 1]); let tries = 0;
   return Array.from({ length: LEN }, (_, i) => {
-    const diff = level < 4 ? 1 : level < 8 ? 2 : 3;
     for (;;) {
-      let seq, options, type = level > 3 && i % 2 ? 'num' : 'forma';
-      if (type === 'num') {
-        const st = r.pick(STEPS[level]), down = st !== 'x2' && st.length === 1 && st[0] < 0;
-        seq = [st === 'x2' ? r.int(1, 5) : down ? r.int(-st[0] * 5 + 1, -st[0] * 5 + 40) : r.int(1, level < 7 ? 20 : 40)];
-        while (seq.length < (st.length > 1 && st !== 'x2' ? 6 : 5)) { const v = seq.at(-1); seq.push(st === 'x2' ? v * 2 : v + st[(seq.length - 1) % st.length]); }
-      } else {
-        const pat = r.pick(PATTERNS[level - 1]), u = [...new Set(pat)].length, f = r.shuffle(FORMS), c = r.shuffle(TINTS);
-        // Más arriba solo cambia el color o la forma, que obliga a fijarse
-        const same = level > 5 ? i % 4 : 3, sets = Object.fromEntries([...new Set(pat)].map((l, j) => [l, `pieza-${f[same === 0 ? 0 : j]}-${c[same === 2 ? 0 : j]}`]));
-        const len = pat.length === 4 ? 8 : 6; seq = Array.from({ length: len }, (_, j) => sets[pat[j % pat.length]]);
-        const pool = [...new Set(seq)]; const spare = r.shuffle(FORMS.flatMap(a => TINTS.map(b => `pieza-${a}-${b}`)).filter(x => !pool.includes(x) && (same === 0 ? x.includes(`-${f[0]}-`) : same === 2 ? x.endsWith('-' + c[0]) : true)));
-        options = r.shuffle([...pool, ...spare.slice(0, Math.max(0, (level < 3 ? 3 : 4) - u))]);
+      const type = i % 2 ? 'num' : 'forma', late = tries ? r.int(0, 9) : 0; let seq, options, why = '', pool;
+      if (type === 'num') [seq, why] = rule[((i >> 1) + late) % rule.length](r);
+      else {
+        const pat = turn[((i >> 1) + late) % turn.length], f = r.shuffle(FORMS), c = r.shuffle(TINTS), two = /^f(\d)c(\d)$/.exec(pat);
+        if (two) {
+          const F = f.slice(0, +two[1]), C = c.slice(0, +two[2]), len = Math.max(8, 2 * Math.max(F.length, C.length) + 1); seq = Array.from({ length: len }, (_, j) => `pieza-${F[j % F.length]}-${C[j % C.length]}`);
+          why = 'La forma y el color siguen cada uno su orden'; pool = F.flatMap(a => C.map(b => `pieza-${a}-${b}`));
+        } else {
+          const ab = pat === 'crece' ? grown : pat === 'estira' ? stretched : cyc(pat, pat.length > 3 ? pat.length * 2 : 6), u = [...new Set(ab)], same = level > 3 ? r.int(0, 3) : 3; // a veces solo cambia el color o la forma
+          const set = Object.fromEntries(u.map((l, j) => [l, `pieza-${f[same === 0 ? 0 : j]}-${c[same === 1 ? 0 : j]}`])); seq = ab.map(l => set[l]);
+          why = ab === grown || ab === stretched ? 'Cada vez hay uno más' : 'Se repite el mismo grupo'; pool = [...u.map(l => set[l]), ...r.shuffle(u.flatMap((_, a) => u.map((_, b) => `pieza-${f[a]}-${c[b]}`))), ...r.shuffle(FORMS.map(x => `pieza-${x}-${c[0]}`))];
+        }
       }
-      const at = level < 6 ? seq.length - 1 : r.int(Math.max(2, seq.length - 3), seq.length - 1), answer = String(seq[at]);
-      options ||= nearby(r, seq[at], 4, seq[at] > 20 ? [1, -1, 2, -2, 10, -10, 5, -5] : undefined);
-      const id = seq.join() + at; if (seen.has(id) || (rec(id) && tries++ < 200)) continue; seen.add(id);
-      return { kind: 'series', id, mode: 'choice', type, diff, q: at === seq.length - 1 ? '¿Qué sigue?' : '¿Qué falta?', seq: seq.map(String), at, answer, options, told: type === 'num' ? 'Era el' : 'Era esta' };
+      const at = level < 5 ? seq.length - 1 : r.int(seq.length - 3, seq.length - 1), answer = String(seq[at]), k = level < 3 ? 3 : 4;
+      if (type === 'num') {
+        const v = seq[at], d = Math.abs(v - seq[at - 1]); options = nearby(r, v, 4, v > 20 ? [1, -1, 2, -2, 10, -10, d || 5, -d || -5] : [1, -1, 2, -2, 3, d || 4]);
+      } else { // primero, los que comparten forma o color con la respuesta
+        const [, af, ac] = answer.split('-'), kin = x => (x.includes(`-${af}-`) || x.endsWith('-' + ac) ? 0 : 1), rest = [...new Set(pool)].filter(x => x !== answer);
+        options = r.shuffle([answer, ...(/^La forma/.test(why) ? r.shuffle(rest).sort((a, b) => kin(a) - kin(b)) : rest).slice(0, k - 1)]);
+      }
+      const id = seq.join() + at; if (seen.has(id) || (rec(id) && tries++ < 300)) { tries++; continue; } seen.add(id);
+      return { kind: 'series', id, mode: 'choice', type, diff: level < 4 ? 1 : level < 8 ? 2 : 3, q: at === seq.length - 1 ? '¿Qué sigue?' : '¿Qué falta?', seq: seq.map(String), at, answer, options, why, told: type === 'num' ? 'Era el' : 'Era esta' };
     }
   });
 }
@@ -107,6 +133,7 @@ export const memoryStars = (cfg, misses) => (misses <= cfg.pairs ? 3 : misses <=
 
 export function kidSeconds(q, level) {
   const k = level - 1;
-  if (q.kind === 'count') return Math.round(18 + q.spots.filter(Boolean).length * 0.9 - k * 0.6);
-  return Math.round((q.kind === 'series' ? 32 : 26) - k);
+  if (q.kind === 'count') return Math.round(16 - k * 0.4); // sin contar los segundos de mirar (q.look)
+  if (q.kind === 'shadow') return Math.round(24 + q.parts.length * 4 - k);
+  return Math.round(38 - k * 0.8);
 }
