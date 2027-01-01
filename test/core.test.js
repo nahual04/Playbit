@@ -201,3 +201,9 @@ test('Sabelotodo: 12 preguntas de adultos por tema y nivel, sin repetir las de o
   for (const cats of [['arte'], ['deporte', 'ciencia']]) for (const n of [24, 54]) assert.deepEqual([...new Set(B.makeSquares(n, cats).filter(q => q.cat).map(q => q.cat))].sort(), [...cats].sort());
   assert.deepEqual(B.makeSquares(24), B.makeSquares(24, Object.keys(B.THEMES))); assert.equal(B.makeGame([], 'corta', []).cats.length, 8);
 });
+test('Sabelotodo en retos: mismos dados, marca por casilla o por turnos sobrantes y configuración saneada', () => {
+  for (let t = 1; t <= 20; t++) { const d = B.duelDie('abc', t); assert.ok(d >= 1 && d <= 6); assert.equal(d, B.duelDie('abc', t)); }
+  assert.ok(B.duelMark('corta', 24, 10) < B.duelMark('corta', 25, 10)); assert.ok(B.duelMark('corta', 25, 10) < B.duelMark('corta', 25, 7));
+  const cfg = { length: 'corta' }; assert.equal(B.duelText(cfg, B.duelMark('corta', 25, 7)), 'Meta en 7 turnos'); assert.equal(B.duelText(cfg, B.duelMark('corta', 18, 10)), 'Casilla 18'); assert.equal(B.duelText(cfg, 0), 'Salida');
+  const G = B.makeDuel({ length: 'larga', map: 'playa', cats: ['x'], level: 9 }, 's', { name: 'Yo', avatar: 'gato' }); assert.equal(G.map, 'mundo'); assert.equal(G.cats.length, 8); assert.equal(G.players[0].level, 1); assert.equal(G.duel.turns, 20);
+});

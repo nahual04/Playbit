@@ -74,3 +74,11 @@ test('retos de Escuadrón: la marca es el tiempo y admite más que los puntos de
   const sync = points => call('POST', '/api/sync', { token: a.token, body: { name: 'Eva', avatar: 'gato', rounds: [{ id: 'a' + points, game: 'air', points, at: Date.now() }] } });
   assert.equal((await sync(1001)).status, 400); assert.equal((await sync(234)).data.points, 234);
 });
+
+test('retos de Sabelotodo: guarda tablero, temas y dificultad, y acepta más de 10 preguntas', async () => {
+  const a = await player('Ada'), make = cfg => call('POST', '/api/challenges', { token: a.token, body: { game: 'board', cfg } }), cfg = { level: 6, length: 'larga', map: 'selva', cats: ['arte', 'ciencia'] };
+  const c = await make(cfg); assert.deepEqual(c.data.cfg, cfg);
+  for (const bad of [{ level: 7 }, { length: 'x' }, { cats: [] }, { cats: ['<b>'] }, { map: '' }]) assert.equal((await make({ ...cfg, ...bad })).status, 400);
+  const send = score => call('POST', `/api/challenges/${c.data.code}/result`, { token: a.token, body: { score, correct: 14, total: 20, ms: 1000 } });
+  assert.equal((await send(101)).status, 400); assert.equal((await send(57)).data.results[0].score, 57);
+});

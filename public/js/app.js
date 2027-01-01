@@ -8,7 +8,8 @@ import { playRound, playSudoku, playMemory, LIGHT } from './play.js';
 import { playDrive } from './drive.js';
 import { playAir } from './air.js';
 import { playHang } from './hang.js';
-import { lobby, playBoard } from './express.js';
+import { lobby, playBoard, sketch } from './express.js';
+import { LENGTHS, LEVELS, THEMES, MAPS, mapsFor, themesOf, DUEL_TURNS, DUEL_SECS, makeDuel, duelText, duelName } from './board.js';
 import { HANG_LEN } from './frases.js';
 import { GAS, LOSS } from './road.js';
 import './avatares.js';
@@ -40,9 +41,9 @@ const ORDER = ['math', 'flags', 'board', 'drive', 'air', 'words', 'trivia', 'sud
 const WHOLE = { sudoku: 'sudoku', memory: 'memory', drive: 'gas', air: 'kills' }; // juegos de una sola partida entera, sin preguntas: contador de completados
 const shade = g => (LIGHT.has(g) ? ' k-light' : '');
 const endless = g => g === 'drive' || g === 'air'; // sin niveles: dura lo que aguantes
-/** Marca de un reto: puntos, salvo en Escuadrón, que es tiempo (en décimas de segundo). */
-const lasted = d => `${Math.floor(d / 600)}:${String(Math.floor(d / 10) % 60).padStart(2, '0')}.${d % 10}`, markOf = (g, n) => (g === 'air' ? lasted(n) : num(n));
-const describe = (g, c) => (endless(g) ? GAMES[g].name : `${GAMES[g].name}, nivel ${cfgLevel(c)}`);
+/** Marca de un reto: puntos, salvo en Escuadrón, que es tiempo (en décimas de segundo), y en Sabelotodo, que es la casilla o los turnos. */
+const lasted = d => `${Math.floor(d / 600)}:${String(Math.floor(d / 10) % 60).padStart(2, '0')}.${d % 10}`, markOf = (c, n) => (c.game === 'air' ? lasted(n) : c.game === 'board' ? duelText(c.cfg, n) : num(n));
+const describe = (g, c) => (endless(g) ? GAMES[g].name : g === 'board' ? `Sabelotodo, ${duelName(c)}` : `${GAMES[g].name}, nivel ${cfgLevel(c)}`);
 
 /* ---------- red ---------- */
 let syncing = null, dirty = false;
@@ -147,6 +148,7 @@ function levels(g) {
 
 /* ---------- jugar ---------- */
 function play(g, cfg, { seed = newSeed(), code, resume } = {}) {
+  if (g === 'board') return party(makeDuel(cfg, seed, state), code);
   cleanup?.(); cleanup = null; layer.replaceChildren(); playing = true;
   if (location.hash !== '#jugar') { current = 'jugar'; location.hash = 'jugar'; }
   current = 'jugar'; document.body.dataset.s = 'jugar'; nav.hidden = true; scrollTo(0, 0); document.title = 'playbit';
@@ -168,15 +170,17 @@ function play(g, cfg, { seed = newSeed(), code, resume } = {}) {
   else cleanup = playRound({ ...common, game: g, cfg, onEnd: end });
 }
 
-/** Sabelotodo: varios jugadores en el mismo dispositivo. Solo suma puntos el dueño del perfil. */
-function party(game) {
+/** Sabelotodo: varios jugadores en el mismo dispositivo o, con code, el turno de un reto. Solo suma puntos el dueño del perfil. */
+function party(game, code) {
+  const exit = code ? 'reto-' + code : 'niveles-board', keepMark = p => { state.vs[code] = p; save(); };
   cleanup?.(); cleanup = null; layer.replaceChildren(); playing = true;
   if (location.hash !== '#jugar') { current = 'jugar'; location.hash = 'jugar'; }
   current = 'jugar'; document.body.dataset.s = 'jugar'; nav.hidden = true; scrollTo(0, 0); document.title = 'Sabelotodo | playbit';
   let over = false; // los logros esperan a que se deje el tablero, para no tapar la celebración
-  const quit = () => { if (over) return go('niveles-board'); const s = sheet(`<div class="pad20 ask2"><h2>¿Salir de la partida?</h2><p>Queda guardada y podrás continuarla desde este turno.</p><button class="btn wide" data-do="stay">Seguir jugando</button><button class="btn ghost wide" data-do="leave">Salir</button></div>`, { stay: () => s.close(), leave: () => { s.close(); go('niveles-board'); } }, { label: 'Salir de la partida' }); };
-  const end = r => { over = true; const out = record({ game: 'board', level: 1, ...r }); if (out.after > out.before) levelUp(out); out.achievements.forEach(celebrate); sync(); return num(r.points); };
-  try { cleanup = playBoard({ el: view, game, onQuit: quit, onEnd: end, again: () => go('niveles-board'), home: () => go('inicio') }); } catch (e) { console.error(e); broken('niveles-board'); }
+  const quit = () => { if (over) return go(exit); const s = sheet(`<div class="pad20 ask2"><h2>¿Salir de la partida?</h2><p>${code ? 'Se enviará la marca que llevas y no podrás repetir este reto.' : 'Queda guardada y podrás continuarla desde este turno.'}</p><button class="btn wide" data-do="stay">Seguir jugando</button><button class="btn ghost wide" data-do="leave">Salir</button></div>`, { stay: () => s.close(), leave: () => { s.close(); go(exit); } }, { label: 'Salir de la partida' }); };
+  const end = r => { over = true; const out = record({ game: 'board', level: 1, versus: !!code, ...r }); if (out.after > out.before) levelUp(out); out.achievements.forEach(celebrate); sync(); return num(r.points); };
+  if (code) keepMark({ score: 0, correct: 0, total: 1, ms: 0 });
+  try { cleanup = playBoard({ el: view, game, onQuit: quit, onEnd: end, onScore: keepMark, again: () => go(exit), home: () => go('inicio') }); } catch (e) { console.error(e); if (code) { delete state.vs[code]; save(); } broken(exit); }
 }
 
 /** Si una partida no puede empezar (por ejemplo, con archivos de dos versiones mezclados), se descarga la app de nuevo. */
@@ -244,15 +248,23 @@ async function duels() {
 }
 
 function newDuel(target) {
-  let g = 'flags', lv = 1;
+  let g = 'flags', lv = 1; const B = { level: 1, length: 'corta', map: 'mundo', cats: themesOf() };
   if (net.kind === 'local') { const s = sheet(`<div class="pad20">${offHtml()}</div>`, { retry: () => { s.close(); retry(); } }); return; }
-  const html = () => `<header class="sh k-versus">${img('card-versus', 320)}<h2>${target ? `Retar a ${esc(target.name)}` : 'Nuevo reto'}</h2></header><div class="pad20"><fieldset><legend>Juego</legend><div class="four">${Object.entries(GAMES).filter(([k]) => k !== 'board').map(([k, G]) => `<button data-do="game" data-v="${k}" aria-pressed="${k === g}" class="k-${k}">${img(G.card, 200)}<b>${G.name}</b></button>`).join('')}</div></fieldset>
-    ${endless(g) ? `<p class="info">${g === 'air' ? 'Todos os enfrentáis a las mismas oleadas. Gana quien aguante más tiempo.' : 'Los dos recorréis la misma carretera. Gana quien consiga más puntos.'}</p></div>` : `<fieldset><legend>Nivel</legend><div class="path">${Array.from({ length: TOP }, (_, i) => { const n = i + 1, o = n <= state.levels[g]; return `<button data-do="lv" data-v="${n}" ${o ? '' : 'disabled'} aria-pressed="${n === lv}" aria-label="Nivel ${n}${o ? '' : ', bloqueado'}">${o ? n : icon('lock')}</button>`; }).join('')}</div><p class="info">Puedes retar con los niveles que ya has abierto.</p></fieldset></div>`}
+  const pick = (a, v, on, html, cls = '') => `<button data-do="${a}" data-v="${v}" aria-pressed="${on}"${cls}>${html}</button>`, boardHtml = () => `<fieldset><legend>Dificultad de las preguntas</legend><div class="lvg">${LEVELS.map((n, i) => pick('blv', i + 1, B.level === i + 1, `<b>${n}</b><small>${i < 3 ? 'Familia' : 'Adultos'}</small>`)).join('')}</div></fieldset>
+    <fieldset><legend>Duración</legend><div class="lvg">${Object.entries(LENGTHS).map(([k, [n, c]]) => pick('blen', k, B.length === k, `<b>${n}</b><small>${c} casillas</small><small>${DUEL_TURNS[k]} turnos</small>`)).join('')}</div></fieldset>
+    <fieldset><legend>Mapa</legend><div class="maps">${mapsFor(B.length).map(k => pick('bmap', k, B.map === k, `${sketch(k)}<b>${MAPS[k][0]}</b>`)).join('')}</div></fieldset>
+    <fieldset><legend>Temas</legend><div class="cats">${Object.entries(THEMES).map(([k, [n, i, c]]) => { const on = B.cats.includes(k); return pick('bcat', k, on, `<i style="--k:${c}">${icon(i)}${on ? `<u>${icon('check')}</u>` : ''}</i>${n}`); }).join('')}</div></fieldset>
+    <p class="info">Cada quien juega en su dispositivo, con el mismo tablero y los mismos dados. Gana quien llegue más lejos o alcance la meta en menos turnos; si empatan, quien conteste más rápido. Hay ${DUEL_SECS} segundos por pregunta.</p></div>`;
+  const html = () => `<header class="sh k-versus">${img('card-versus', 320)}<h2>${target ? `Retar a ${esc(target.name)}` : 'Nuevo reto'}</h2></header><div class="pad20 dset"><fieldset><legend>Juego</legend><div class="four">${Object.entries(GAMES).map(([k, G]) => `<button data-do="game" data-v="${k}" aria-pressed="${k === g}" class="k-${k}">${img(G.card, 200)}<b>${G.name}</b></button>`).join('')}</div></fieldset>
+    ${g === 'board' ? boardHtml() : endless(g) ? `<p class="info">${g === 'air' ? 'Todos os enfrentáis a las mismas oleadas. Gana quien aguante más tiempo.' : 'Los dos recorréis la misma carretera. Gana quien consiga más puntos.'}</p></div>` : `<fieldset><legend>Nivel</legend><div class="path">${Array.from({ length: TOP }, (_, i) => { const n = i + 1, o = n <= state.levels[g]; return `<button data-do="lv" data-v="${n}" ${o ? '' : 'disabled'} aria-pressed="${n === lv}" aria-label="Nivel ${n}${o ? '' : ', bloqueado'}">${o ? n : icon('lock')}</button>`; }).join('')}</div><p class="info">Puedes retar con los niveles que ya has abierto.</p></fieldset></div>`}
     <footer><p class="err" role="alert"></p><button class="btn wide" data-do="go">${target ? 'Enviar reto' : 'Crear invitación'}</button></footer>`;
   lv = state.levels[g];
+  const redraw = (a, v) => { const y = s.el.parentElement.scrollTop; s.set(html()); s.el.parentElement.scrollTop = y; $(`[data-do=${a}][data-v="${v}"]`, s.el)?.focus({ preventScroll: true }); };
   const s = sheet(html(), {
-    game: v => { g = v; lv = state.levels[g]; const y = s.el.parentElement.scrollTop; s.set(html()); s.el.parentElement.scrollTop = y; }, lv: v => { lv = +v; $$('[data-do=lv]', s.el).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); },
-    go: async (_, b) => { b.disabled = true; try { const c = await net.create(state, { game: g, cfg: { level: lv }, target: target?.id }); state.count.sent++; save(); checkAchievements().forEach(celebrate); s.close(); go('reto-' + c.code); } catch (e) { b.disabled = false; $('.err', s.el).textContent = e.message; } },
+    game: v => { g = v; lv = state.levels[g]; redraw('game', v); }, blv: v => { B.level = +v; redraw('blv', v); }, blen: v => { B.length = v; if (!mapsFor(v).includes(B.map)) B.map = 'mundo'; redraw('blen', v); }, bmap: v => { B.map = v; redraw('bmap', v); },
+    bcat: v => { const on = B.cats.includes(v); if (on && B.cats.length < 2) return toast('Deja al menos un tema activo'); B.cats = themesOf(on ? B.cats.filter(c => c !== v) : [...B.cats, v]); redraw('bcat', v); },
+    lv: v => { lv = +v; $$('[data-do=lv]', s.el).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); },
+    go: async (_, b) => { b.disabled = true; try { const c = await net.create(state, { game: g, cfg: g === 'board' ? { ...B } : { level: lv }, target: target?.id }); state.count.sent++; save(); checkAchievements().forEach(celebrate); s.close(); go('reto-' + c.code); } catch (e) { b.disabled = false; $('.err', s.el).textContent = e.message; } },
   }, { label: 'Nuevo reto' });
 }
 
@@ -276,11 +288,11 @@ async function duel(code) {
   const mine = c.results.find(r => r.id === net.id), rivals = c.results.filter(r => r.id !== net.id), owner = c.from.id === net.id;
   const table = places(c.results), placeOf = r => table.length > 1 && table.find(x => x.id === r?.id)?.place;
   const best = mine && table.find(r => r.id !== net.id), other = best || (owner ? rivals[0] : c.from), [, k] = status(c);
-  const side = (p, r) => `<div class="side">${p ? canvas('avatar:' + p.avatar, { sway: 0.5 }) : `<span class="who0">?</span>`}${placeOf(r) ? medalOf(placeOf(r)) : ''}<b>${p ? esc(p.name) : 'Tu rival'}</b><strong>${r?.score !== undefined ? markOf(c.game, r.score) : r ? 'Ya jugó' : p ? 'Por jugar' : 'Invítalo'}</strong>${r?.score !== undefined && c.game !== 'air' ? `<small>${c.game === 'drive' ? 'Aguantó' : c.game === 'sudoku' ? (r.correct ? 'Resuelto' : 'Sin resolver') : `${r.correct} de ${r.total}`} en ${clock(r.ms)}</small>` : ''}</div>`;
+  const side = (p, r) => `<div class="side">${p ? canvas('avatar:' + p.avatar, { sway: 0.5 }) : `<span class="who0">?</span>`}${placeOf(r) ? medalOf(placeOf(r)) : ''}<b>${p ? esc(p.name) : 'Tu rival'}</b><strong>${r?.score !== undefined ? markOf(c, r.score) : r ? 'Ya jugó' : p ? 'Por jugar' : 'Invítalo'}</strong>${r?.score !== undefined && c.game !== 'air' ? `<small>${c.game === 'drive' ? 'Aguantó' : c.game === 'sudoku' ? (r.correct ? 'Resuelto' : 'Sin resolver') : `${r.correct} de ${r.total}`} en ${clock(r.ms)}</small>` : ''}</div>`;
   const head = mine ? (rivals.length ? { win: `¡Ganaste! +${VERSUS_BONUS}`, loss: 'Esta vez ganó tu rival', wait: 'Empate' }[k] : 'Esperando a tu rival') : owner ? 'Te toca jugar' : `${esc(c.from.name)} te reta`;
   page(`<div class="vs k-${c.game}"><p class="what">${esc(describe(c.game, c.cfg))}</p><div class="sides">${side({ avatar: state.avatar, name: state.name }, mine)}<i class="bolt">${icon('lightning')}</i>${side(other, c.results.find(r => r.id === other?.id))}</div><h2>${head}</h2>
     ${mine ? (rivals.length ? `<button class="btn white" data-do="rematch">Pedir revancha</button>` : '') : `<button class="btn white" data-do="play">Jugar mi turno</button>`}</div>
-    <div class="body">${table.length > 1 ? `<section class="places"><h2 class="t">Posiciones</h2><ol class="table">${table.map(r => `<li class="${r.id === net.id ? 'me' : ''}">${medalOf(r.place)}${img('avatar:' + r.avatar, 96)}<span><b>${esc(r.name)}</b>${c.game === 'air' ? '' : `<small>${clock(r.ms)}</small>`}</span><strong>${markOf(c.game, r.score)}</strong></li>`).join('')}</ol></section>` : ''}${!rivals.length || owner ? `<div class="invite"><h2>${rivals.length ? 'Invita a alguien más' : 'Invita con este enlace'}</h2><p>Jugaréis exactamente las mismas preguntas. También sirve el código en la sección Retos.</p><output>${esc(code)}</output><div class="two">${navigator.share && !inClaude ? `<button class="btn" data-do="share">${icon('share-network')}Compartir</button>` : ''}<button class="btn dark" data-do="copy">${icon('copy')}Copiar enlace</button></div></div>` : ''}
+    <div class="body">${table.length > 1 ? `<section class="places"><h2 class="t">Posiciones</h2><ol class="table">${table.map(r => `<li class="${r.id === net.id ? 'me' : ''}">${medalOf(r.place)}${img('avatar:' + r.avatar, 96)}<span><b>${esc(r.name)}</b>${c.game === 'air' ? '' : `<small>${clock(r.ms)}</small>`}</span><strong>${markOf(c, r.score)}</strong></li>`).join('')}</ol></section>` : ''}${!rivals.length || owner ? `<div class="invite"><h2>${rivals.length ? 'Invita a alguien más' : 'Invita con este enlace'}</h2><p>${c.game === 'board' ? 'Mismo tablero y mismos dados para todos.' : 'Jugaréis exactamente las mismas preguntas.'} También sirve el código en la sección Retos.</p><output>${esc(code)}</output><div class="two">${navigator.share && !inClaude ? `<button class="btn" data-do="share">${icon('share-network')}Compartir</button>` : ''}<button class="btn dark" data-do="copy">${icon('copy')}Copiar enlace</button></div></div>` : ''}
     </div>`);
   inbox = [c, ...inbox.filter(x => x.code !== code)];
   for (const d of settle([c], net.id)) if (d.won) { sound('win'); burst($('.vs', view)); if (d.up.after > d.up.before) levelUp(d.up); checkAchievements().forEach(celebrate); sync(); }

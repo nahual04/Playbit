@@ -23,11 +23,12 @@ export const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS results_player ON results(player)',
 ];
 
-const GAMES = ['flags', 'trivia', 'math', 'sudoku', 'memory', 'count', 'shadow', 'series', 'words', 'drive', 'air'];
+const GAMES = ['flags', 'trivia', 'math', 'sudoku', 'memory', 'count', 'shadow', 'series', 'words', 'drive', 'air', 'board'];
 const MAX_ROUND = 900; // techo de una ronda perfecta del nivel 10
 const MAX_ENDLESS = 1000; // Volantazo y Escuadrón no tienen fin: tope de una partida (MAX en road.js, MAX_AIR en squad.js)
 const MAX_MARK = 36000; // en los retos de Escuadrón la marca es el tiempo, en décimas de segundo
-const roundCap = g => (g === 'drive' || g === 'air' ? MAX_ENDLESS : MAX_ROUND), markCap = g => (g === 'air' ? MAX_MARK : roundCap(g));
+const roundCap = g => (g === 'drive' || g === 'air' ? MAX_ENDLESS : MAX_ROUND), markCap = g => (g === 'air' ? MAX_MARK : g === 'board' ? 100 : roundCap(g)); // en Sabelotodo la marca es la casilla
+const askCap = g => (g === 'board' ? 30 : 10);
 const MAX_BODY = 65536;
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
@@ -40,6 +41,10 @@ const cleanName = s => String(s ?? '').replace(/[\p{C}<>]/gu, '').replace(/\s+/g
 const cleanId = s => { if (typeof s !== 'string' || !/^[\w-]{1,40}$/.test(s)) throw new Bad(400, 'Identificador no válido'); return s; };
 const cleanCfg = (game, cfg) => {
   if (!GAMES.includes(game) || typeof cfg !== 'object' || !cfg) throw new Bad(400, 'Reto no válido');
+  if (game === 'board') {
+    if (!['corta', 'media', 'larga'].includes(cfg.length) || !Array.isArray(cfg.cats) || !cfg.cats.length || cfg.cats.length > 8) throw new Bad(400, 'Reto no válido');
+    return { level: int(cfg.level, 1, 6), length: cfg.length, map: cleanId(cfg.map), cats: cfg.cats.map(cleanId) };
+  }
   return { level: int(cfg.level, 1, 10) };
 };
 
@@ -98,7 +103,7 @@ const routes = {
   'GET /api/challenges/:code': ({ db, code, me }) => challenge(db, code, me?.id),
   'POST /api/challenges/:code/result': async ({ db, code, body, me }) => {
     const c = await challenge(db, code, me.id);
-    await db.run('INSERT INTO results VALUES(?,?,?,?,?,?,?) ON CONFLICT DO NOTHING', c.code, me.id, int(body.score, 0, markCap(c.game)), int(body.correct, 0, 10), int(body.total, 1, 10), int(Math.round(body.ms), 0, 864e5), Date.now());
+    await db.run('INSERT INTO results VALUES(?,?,?,?,?,?,?) ON CONFLICT DO NOTHING', c.code, me.id, int(body.score, 0, markCap(c.game)), int(body.correct, 0, askCap(c.game)), int(body.total, 1, askCap(c.game)), int(Math.round(body.ms), 0, 864e5), Date.now());
     return challenge(db, code, me.id);
   },
 };
