@@ -499,8 +499,13 @@ function stats() {
 function awards() {
   const got = ACHIEVEMENTS.filter(a => state.ach[a.id]).length;
   mount(view, `<section class="page awards"><header><a class="round" href="#perfil" aria-label="Volver al perfil">${icon('arrow-left')}</a><h1>Logros</h1><p class="lime">${got} de ${ACHIEVEMENTS.length}</p></header>
-    <ul class="achs">${ACHIEVEMENTS.map((a, i) => { const ok = state.ach[a.id], n = Math.min(a.goal, a.now()), [c1, c2] = paintOf(i); return `<li style="--i:${i}"><button class="${ok ? 'ok' : ''}" style="--c1:${c1};--c2:${c2}" data-do="see" data-v="${i}" aria-label="${a.name}. ${a.desc}. ${ok ? 'Conseguido, ver la animación' : `Llevas ${n} de ${a.goal}`}">${img('logro:' + a.id, 224)}<b>${a.name}</b>${ok ? `<em class="see">${icon('play')}Ver</em>` : `<span class="goal"><i style="transform:scaleX(${n / a.goal})"></i></span><em>${n} / ${a.goal}</em>`}</button></li>`; }).join('')}</ul></section>`,
-  { see: v => achieve(ACHIEVEMENTS[v]) });
+    <div class="seg afilt" role="group" aria-label="Filtrar logros">${[['all', 'Todos', ACHIEVEMENTS.length], ['ok', 'Ganados', got], ['no', 'No ganados', ACHIEVEMENTS.length - got]].map(([k, t, n]) => `<button data-do="filt" data-v="${k}" aria-pressed="${k === 'all'}"><b>${t}</b><small>${n}</small></button>`).join('')}</div>
+    <ul class="achs">${ACHIEVEMENTS.map((a, i) => { const ok = state.ach[a.id], n = Math.min(a.goal, a.now()), [c1, c2] = paintOf(i); return `<li data-k="${ok ? 'ok' : 'no'}" style="--i:${i}"><button class="${ok ? 'ok' : ''}" style="--c1:${c1};--c2:${c2}" data-do="see" data-v="${i}" aria-label="${a.name}. ${a.desc}. ${ok ? 'Conseguido, ver la animación' : `Llevas ${n} de ${a.goal}`}">${img('logro:' + a.id, 224)}<b>${a.name}</b>${ok ? `<em class="see">${icon('play')}Ver</em>` : `<span class="goal"><i style="transform:scaleX(${n / a.goal})"></i></span><em>${n} / ${a.goal}</em>`}</button></li>`; }).join('')}</ul><p class="none" aria-live="polite" hidden></p></section>`,
+  { see: v => achieve(ACHIEVEMENTS[v]), filt: v => {
+    $$('.afilt button', view).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); let n = 0;
+    $$('.achs li', view).forEach(l => { l.hidden = v !== 'all' && l.dataset.k !== v; if (!l.hidden) l.style.setProperty('--i', n++); });
+    const p = $('.none', view); p.hidden = n > 0; p.textContent = n ? '' : v === 'ok' ? 'Aún no has ganado ningún logro. Juega una partida para conseguir el primero.' : '¡Ya ganaste todos los logros!';
+  } });
 }
 async function install() {
   if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; return; }

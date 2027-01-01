@@ -475,3 +475,6 @@ body[data-s=logros] { background: #2a1766; } .awards { color: #fff; background: 
 .row.n9 li, .row.n10 li, .row.n11 li { width: min(16vw, 92px, 13dvh); } .row.num.n7 li, .row.num.n8 li { font-size: 26px; }
 @media (max-height: 700px) and (orientation: portrait) { .mix span { width: 27dvh; } .mix { margin: 2px 0 8px; } .qh h1 { font-size: 21px !important; } .g-shadow .top, .g-count .top, .g-series .top { padding-bottom: 2px; } .choose { gap: 8px; } .choose .btn { min-height: 46px; } .pics.n5 .opt, .pics.n6 .opt, .pics.n8 .opt, .choose .n4 .opt { height: 56px; } .nums .opt { min-height: 54px; } .g-series .ask { padding: 0 0 8px; } .g-series .pics .opt { height: 66px; } .row.n9 li, .row.n10 li, .row.n11 li { width: 9.6dvh; } }
 @media (orientation: landscape) and (max-height: 500px) { .mix span { width: min(56dvh, 40vw); } .choose { gap: 8px; } .choose .btn { min-height: 44px; } .pics.n5 .opt, .pics.n6 .opt, .pics.n8 .opt { height: 22dvh; } .row.n9 li, .row.n10 li, .row.n11 li { width: min(8.6vw, 24dvh); } .mix { margin: 0; } }
+
+/* Filtro de logros */
+.afilt { max-width: 520px; margin-bottom: 18px; background: rgb(255 255 255 / .14); } .afilt b { font-size: 16px; } .achs li[hidden], .none[hidden] { display: none; } .none { padding: 48px 20px; text-align: center; font-size: 18px; font-weight: 600; line-height: 1.4; }
