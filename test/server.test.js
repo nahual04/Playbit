@@ -75,10 +75,85 @@ test('retos de Escuadrón: la marca es el tiempo y admite más que los puntos de
   assert.equal((await sync(1001)).status, 400); assert.equal((await sync(234)).data.points, 234);
 });
 
-test('retos de Sabelotodo: guarda tablero, temas y dificultad, y acepta más de 10 preguntas', async () => {
+test('retos de Sabelotodo: guarda tablero, temas y dificultad', async () => {
   const a = await player('Ada'), make = cfg => call('POST', '/api/challenges', { token: a.token, body: { game: 'board', cfg } }), cfg = { level: 6, length: 'larga', map: 'selva', cats: ['arte', 'ciencia'] };
   const c = await make(cfg); assert.deepEqual(c.data.cfg, cfg);
   for (const bad of [{ level: 7 }, { length: 'x' }, { cats: [] }, { cats: ['<b>'] }, { map: '' }]) assert.equal((await make({ ...cfg, ...bad })).status, 400);
-  const send = score => call('POST', `/api/challenges/${c.data.code}/result`, { token: a.token, body: { score, correct: 14, total: 20, ms: 1000 } });
-  assert.equal((await send(101)).status, 400); assert.equal((await send(57)).data.results[0].score, 57);
+});
+
+/* ---------- partidas por turnos, avisos y perfiles ---------- */
+const cfg = { level: 1, length: 'corta', map: 'mundo', cats: ['ciencia', 'historia'] };
+const act = (code, what, p, body = {}) => call('POST', `/api/challenges/${code}/${what}`, { token: p.token, body });
+test('Sabelotodo por turnos: cada quien en su turno, se puede salir y volver, y alguien gana', async () => {
+  const a = await player('Ana'), b = await player('Beto'), c = (await call('POST', '/api/challenges', { token: a.token, body: { game: 'board', cfg, target: b.id } })).data, code = c.code;
+  assert.deepEqual([c.match.turn, c.match.players.length, c.results.length], [0, 1, 0]);
+  assert.equal((await act(code, 'roll', b)).status, 409);
+  assert.equal((await act(code, 'result', a, { score: 99, correct: 1, total: 1, ms: 1 })).status, 409);
+  const turn = async (p, rival) => {
+    let v = (await act(code, 'roll', p)).data; const n = v.match.pend ? v.match.n : null;
+    if (n === null) return v;
+    assert.equal(v.match.pend.q.answer, undefined); assert.equal(v.match.pend.q.options.length, 4);
+    const back = (await call('GET', '/api/challenges/' + code, { token: p.token })).data; // salir y volver: la misma pregunta
+    assert.deepEqual([back.match.pend.q, back.match.pend.die], [v.match.pend.q, v.match.pend.die]);
+    assert.equal((await call('GET', '/api/challenges/' + code, { token: rival.token })).data.match.pend, null);
+    v = (await act(code, 'answer', p, { n, pick: 0, ms: 2000 })).data;
+    const again = (await act(code, 'answer', p, { n, pick: 1, ms: 2000 })).data; assert.deepEqual(again.match.log, v.match.log);
+    const e = v.match.log.at(-1); assert.equal(e.ok, e.good === 0); return v;
+  };
+  let v = await turn(a, b); assert.equal(v.match.turn, 1); assert.equal((await act(code, 'roll', a)).status, 409);
+  assert.equal((await act(code, 'join', b)).data.match.players.length, 2);
+  const most = process.env.PLAYBIT_URL ? 8 : 600; // contra otro servidor, pocas jugadas: limita las peticiones por minuto
+  for (let i = 1; i < most && !v.match.over; i++) v = await turn(i % 2 ? b : a, i % 2 ? a : b);
+  if (!v.match.over && most === 8) v = (await act(code, 'leave', a)).data;
+  assert.ok(v.match.over); const win = v.results.find(r => r.score === 100); assert.equal(win.id, v.match.winner); assert.equal(v.results.length, 2);
+  assert.ok((await call('GET', '/api/challenges', { token: b.token })).data[0].match.over); assert.equal((await act(code, 'roll', a)).status, 409);
+});
+test('Sabelotodo por turnos: abandonar da la victoria al otro y un reto se puede rechazar', async () => {
+  const a = await player('Ana'), b = await player('Beto'), make = async () => (await call('POST', '/api/challenges', { token: a.token, body: { game: 'board', cfg, target: b.id } })).data.code;
+  const one = await make(); await act(one, 'join', b); const v = (await act(one, 'leave', a)).data; assert.equal(v.match.winner, b.id); assert.equal(v.results.find(r => r.id === b.id).score, 100);
+  const two = await make(); assert.equal((await act(two, 'decline', a)).status, 409); assert.equal((await act(two, 'decline', b)).data.declined.name, 'Beto');
+});
+test('une dos perfiles: puntos, semanas, retos, progreso y llaves', async () => {
+  const a = await player('Web'), b = await player('App'), x = await player('Otro'), at = Date.now();
+  const sync = (p, name, id, points) => call('POST', '/api/sync', { token: p.token, body: { name, avatar: 'gato', rounds: [{ id, game: 'math', points, at }] } });
+  await sync(a, 'Web', 'a1', 300); await sync(b, 'App', 'b1', 450);
+  const own = (await call('POST', '/api/challenges', { token: b.token, body: { game: 'math', cfg: { level: 1 }, target: x.id } })).data.code, dup = (await call('POST', '/api/challenges', { token: a.token, body: { game: 'board', cfg, target: b.id } })).data.code; await act(dup, 'join', b);
+  const save = (points, more) => ({ name: 'Web', named: true, points, games: { math: { rounds: 1, points } }, levels: { math: 1 }, ach: {}, weeks: {}, days: { '2026-12-01': points }, ...more });
+  assert.deepEqual((await call('POST', '/api/save', { token: a.token, body: { v: 0, save: save(300, { levels: { math: 4 }, ach: { primera: 5 } }) } })).data, { ok: true, v: 1 });
+  const { code } = (await call('POST', '/api/link', { token: a.token, body: {} })).data; assert.match(code, /^[A-Z0-9]{8}$/);
+  const j = (await call('POST', '/api/join', { token: b.token, body: { code: code.toLowerCase(), save: save(450, { levels: { math: 2, flags: 6 } }) } })).data;
+  assert.deepEqual([j.id, j.points, j.save.points, j.save.levels, j.save.games.math, j.save.days['2026-12-01'], j.save.ach], [a.id, 750, 750, { math: 4, flags: 6 }, { rounds: 2, points: 750 }, 750, { primera: 5 }]);
+  for (const t of [a.token, b.token]) assert.equal((await call('POST', '/api/session', { token: t, body: {} })).data.id, a.id);
+  const rank = (await call('GET', '/api/ranking?period=week')).data; assert.equal(rank.find(r => r.id === a.id).points, 750); assert.ok(!rank.some(r => r.id === b.id));
+  assert.equal((await call('GET', '/api/challenges/' + own, { token: x.token })).data.from.id, a.id); assert.equal((await call('GET', '/api/challenges/' + dup, { token: a.token })).data.match.over, true);
+  assert.equal((await call('POST', '/api/join', { token: x.token, body: { code } })).status, 404); // un solo uso
+  assert.equal((await sync(b, 'Web', 'b1', 450)).data.points, 750);
+  assert.equal((await call('POST', '/api/save', { token: b.token, body: { v: 1, save: save(1) } })).data.ok, false);
+});
+test('la app instalada y una sesión borrada abren el mismo perfil', async () => {
+  const r = await fetch(base + '/api/players', { method: 'POST', body: JSON.stringify({ name: 'Ina', avatar: 'gato' }) }), a = await r.json(), ck = r.headers.get('set-cookie'); assert.match(ck, /HttpOnly; Secure/);
+  const s = await (await fetch(base + '/api/session', { method: 'POST', headers: { cookie: ck.split(';')[0] }, body: '{}' })).json(); assert.deepEqual([s.id, s.token], [a.id, a.token]);
+  const { code } = (await call('POST', '/api/link', { token: a.token, body: { app: true } })).data, man = await (await fetch(base + '/api/app.webmanifest?k=' + code)).json(); assert.equal(man.start_url, '/?cuenta=' + code);
+  for (let i = 0; i < 2; i++) { const j = (await call('POST', '/api/join', { body: { code } })).data; assert.equal(j.id, a.id); assert.equal((await call('POST', '/api/session', { token: j.token, body: {} })).data.id, a.id); }
+  assert.equal((await call('POST', '/api/session', { body: {} })).data.id, null);
+});
+test('avisos: solo a servicios de push conocidos', async () => {
+  const a = await player('Ana'), keys = { p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', auth: 'BTBZMqHH6r4Tts7J_aSIgg' };
+  const k = (await call('GET', '/api/push')).data.key; assert.equal(k.length, 87); assert.equal((await call('GET', '/api/push')).data.key, k);
+  for (const endpoint of ['http://fcm.googleapis.com/x', 'https://localhost/x', 'https://fcm.googleapis.com.evil.com/x', 'https://127.0.0.1/']) assert.equal((await call('POST', '/api/push', { token: a.token, body: { endpoint, keys } })).status, 400);
+  assert.equal((await call('POST', '/api/push', { token: a.token, body: { endpoint: 'https://fcm.googleapis.com/fcm/send/prueba-' + a.id, keys } })).status, 200);
+  assert.equal((await call('POST', '/api/push/off', { token: a.token, body: { endpoint: 'https://fcm.googleapis.com/fcm/send/prueba-' + a.id } })).status, 200);
+});
+test('avisos: quién recibe qué', { skip: !!process.env.PLAYBIT_URL }, async () => {
+  const sent = [], srv = createApp({ rateLimit: 1e6, deliver: async (s, m) => { sent.push([s.player, m.title]); return s.endpoint.includes('viejo') ? false : true; } }); await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const b0 = base; base = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const a = await player('Ana'), b = await player('Beto'), keys = { p256dh: 'BCVx', auth: 'BTBZ' }, names = { [a.id]: 'a', [b.id]: 'b' };
+    for (const [p, e] of [[a, 'a'], [b, 'b'], [b, 'viejo']]) await call('POST', '/api/push', { token: p.token, body: { endpoint: 'https://fcm.googleapis.com/' + e, keys } });
+    const got = async () => { await new Promise(r => setTimeout(r, 30)); return sent.splice(0).map(([p, t]) => names[p] + ': ' + t); };
+    const c = (await call('POST', '/api/challenges', { token: a.token, body: { game: 'board', cfg, target: b.id } })).data; assert.deepEqual(await got(), ['b: Ana te retó', 'b: Ana te retó']);
+    await act(c.code, 'join', b); assert.deepEqual(await got(), ['a: Te toca en Sabelotodo']);
+    const v = (await act(c.code, 'roll', a)).data; if (v.match.pend) await act(c.code, 'answer', a, { n: v.match.n, pick: 0, ms: 1 }); assert.deepEqual(await got(), ['b: Te toca en Sabelotodo']);
+    await act(c.code, 'leave', b); assert.deepEqual(await got(), ['a: ¡Ganaste en Sabelotodo!']);
+  } finally { base = b0; srv.close(); }
 });

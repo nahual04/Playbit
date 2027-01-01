@@ -1,6 +1,9 @@
 // API de ranking y retos. La comparten server.js (Node + SQLite) y worker.js (Cloudflare + D1).
-// `db` ofrece get(sql, ...valores), all(...), run(...) e init(SCHEMA); todo puede ser asíncrono.
+// `db` ofrece get(sql, ...valores), all(...), run(...), tx([[sql, ...valores], ...]) (todo o nada) e init(SCHEMA); todo puede ser asíncrono.
 import { levelOf, weekKey } from './public/js/core.js';
+import * as match from './public/js/match.js';
+import { join as joinSaves } from './public/js/progress.js';
+import { goodEndpoint, newKeys, send } from './push.js';
 
 // Los disparadores suman cada ronda una sola vez, en la misma operación que la guarda.
 export const SCHEMA = [
@@ -21,6 +24,20 @@ export const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS challenges_target ON challenges(target)',
   'CREATE TABLE IF NOT EXISTS results(code TEXT NOT NULL, player TEXT NOT NULL, score INTEGER NOT NULL, correct INTEGER NOT NULL, total INTEGER NOT NULL, ms INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(code, player)) WITHOUT ROWID',
   'CREATE INDEX IF NOT EXISTS results_player ON results(player)',
+  // Un jugador puede entrar desde varios dispositivos: players.token es su primera llave y aquí van las demás
+  'CREATE TABLE IF NOT EXISTS tokens(token TEXT PRIMARY KEY, player TEXT NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID',
+  'CREATE INDEX IF NOT EXISTS tokens_player ON tokens(player)',
+  'CREATE TABLE IF NOT EXISTS links(hash TEXT PRIMARY KEY, player TEXT NOT NULL, until INTEGER NOT NULL, once INTEGER NOT NULL) WITHOUT ROWID',
+  'CREATE TABLE IF NOT EXISTS saves(player TEXT PRIMARY KEY, data TEXT NOT NULL, v INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS subs(endpoint TEXT PRIMARY KEY, player TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, at INTEGER NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS subs_player ON subs(player)',
+  'CREATE TABLE IF NOT EXISTS keys(name TEXT PRIMARY KEY, value TEXT NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS declines(code TEXT NOT NULL, player TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(code, player)) WITHOUT ROWID',
+  'CREATE TABLE IF NOT EXISTS matches(code TEXT PRIMARY KEY, data TEXT NOT NULL, v INTEGER NOT NULL)',
+  // Los retos de Sabelotodo anteriores a los turnos que quedaron a medias pasan a jugarse por turnos
+  `INSERT INTO matches SELECT c.code, json_object('n', 0, 'round', 1, 'turn', 0, 'players', json_array(json_object('id', c.owner, 'pos', 0, 'ok', 0, 'asked', 0, 'ms', 0)), 'used', json_array(), 'log', json_array(), 'pend', NULL, 'over', json('false'), 'winner', NULL), 0
+    FROM challenges c WHERE c.game = 'board' AND (SELECT COUNT(*) FROM results r WHERE r.code = c.code) < 2 ON CONFLICT DO NOTHING`,
+  "DELETE FROM results WHERE code IN (SELECT c.code FROM challenges c WHERE c.game = 'board' AND (SELECT COUNT(*) FROM results r WHERE r.code = c.code) < 2)",
 ];
 
 const GAMES = ['flags', 'trivia', 'math', 'sudoku', 'memory', 'count', 'shadow', 'series', 'words', 'drive', 'air', 'board'];
@@ -30,6 +47,8 @@ const MAX_MARK = 36000; // en los retos de Escuadrón la marca es el tiempo, en 
 const roundCap = g => (g === 'drive' || g === 'air' ? MAX_ENDLESS : MAX_ROUND), markCap = g => (g === 'air' ? MAX_MARK : g === 'board' ? 100 : roundCap(g)); // en Sabelotodo la marca es la casilla
 const askCap = g => (g === 'board' ? 30 : 10);
 const MAX_BODY = 65536;
+const MAX_SAVE = 48000, MAX_SUBS = 10;
+const NAMES = { flags: 'Banderas', trivia: 'Trivia', math: 'Mates', sudoku: 'Sudoku', memory: 'Parejas', count: 'Contar', shadow: 'Sombras', series: 'Series', words: 'Ahorcado', drive: 'Volantazo', air: 'Escuadrón', board: 'Sabelotodo' };
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 export class Bad extends Error { constructor(status, msg) { super(msg); this.status = status; } }
@@ -48,26 +67,137 @@ const cleanCfg = (game, cfg) => {
   return { level: int(cfg.level, 1, 10) };
 };
 
-const CHALLENGE = 'SELECT c.*, p.name AS oname, p.avatar AS oavatar FROM challenges c JOIN players p ON p.id = c.owner';
+const CHALLENGE = 'SELECT c.*, p.name AS oname, p.avatar AS oavatar, t.name AS tname, t.avatar AS tavatar, d.at AS declined FROM challenges c JOIN players p ON p.id = c.owner LEFT JOIN players t ON t.id = c.target LEFT JOIN declines d ON d.code = c.code AND d.player = c.target';
 const RESULTS = 'SELECT r.*, p.name, p.avatar FROM results r JOIN players p ON p.id = r.player';
-function view(c, all, me) {
+const makeCode = n => Array.from(random(n), b => ABC[b % ABC.length]).join('');
+/** Nombre y avatar de cada jugador de estas partidas. */
+async function faces(db, list) {
+  const ids = [...new Set(list.flatMap(M => M.players.map(p => p.id)))];
+  return ids.length ? Object.fromEntries((await db.all('SELECT id, name, avatar FROM players WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(ids))).map(p => [p.id, { name: p.name, avatar: p.avatar }])) : {};
+}
+function view(c, all, me, extra = {}) {
   const played = all.some(r => r.player === me), rows = all.filter((r, i) => i < 50 || r.player === me);
   // Hasta que no juegas, no ves la marca de tu rival
   const results = rows.map(r => ({ id: r.player, name: r.name, avatar: r.avatar, at: r.at, ...(played ? { score: r.score, correct: r.correct, total: r.total, ms: r.ms } : {}) }));
-  return { code: c.code, game: c.game, cfg: JSON.parse(c.cfg), seed: c.seed, at: c.at, target: c.target, from: { id: c.owner, name: c.oname, avatar: c.oavatar }, results };
+  return { code: c.code, game: c.game, cfg: JSON.parse(c.cfg), seed: c.seed, at: c.at, target: c.target, from: { id: c.owner, name: c.oname, avatar: c.oavatar }, results, ...(c.declined && { declined: { at: c.declined, name: c.tname, avatar: c.tavatar } }), ...extra };
 }
 async function challenge(db, code, me) {
   const c = await db.get(`${CHALLENGE} WHERE c.code = ?`, code.toUpperCase());
   if (!c) throw new Bad(404, 'Ese reto no existe');
-  return view(c, await db.all(`${RESULTS} WHERE r.code = ? ORDER BY r.score DESC, r.ms`, c.code), me);
+  const m = c.game === 'board' && await db.get('SELECT data FROM matches WHERE code = ?', c.code), M = m && JSON.parse(m.data);
+  return view(c, await db.all(`${RESULTS} WHERE r.code = ? ORDER BY r.score DESC, r.ms`, c.code), me, M ? { match: match.show(M, me, await faces(db, [M])) } : {});
 }
+/** Cambia una partida por turnos sin pisar lo que otro haya hecho a la vez. Guarda las marcas cuando termina. */
+async function play(ctx, change) {
+  const { db, me, tell } = ctx, code = ctx.code.toUpperCase(), c = await db.get(`${CHALLENGE} WHERE c.code = ?`, code);
+  if (!c) throw new Bad(404, 'Ese reto no existe');
+  for (let i = 0; i < 6; i++) {
+    const row = await db.get('SELECT data, v FROM matches WHERE code = ?', code);
+    if (!row) throw new Bad(409, 'Este reto no se juega por turnos');
+    const M = JSON.parse(row.data), was = match.turnOf(M), over = M.over, n = M.players.length;
+    try { change(M, JSON.parse(c.cfg), c.seed); } catch (e) { if (e instanceof match.Wrong) throw new Bad(e.status, e.message); throw e; }
+    const data = JSON.stringify(M);
+    if (data !== row.data && !(await db.get('UPDATE matches SET data = ?, v = v + 1 WHERE code = ? AND v = ? RETURNING v', data, code, row.v))) continue;
+    if (M.over && M.players.length > 1) await db.tx(match.marks(M).map(r => ['INSERT INTO results VALUES(?,?,?,?,?,?,?) ON CONFLICT DO NOTHING', code, r.id, r.score, r.correct, r.total, r.ms, Date.now()]));
+    const now = match.turnOf(M), url = `./#reto-${code}`;
+    if (M.over && !over) { const win = M.winner && (await faces(db, [M]))[M.winner]; for (const p of M.players) if (p.id !== me.id) tell(p.id, { title: p.id === M.winner ? '¡Ganaste en Sabelotodo!' : 'Terminó la partida de Sabelotodo', body: p.id === M.winner ? `${me.name} dejó la partida` : win ? `Ganó ${win.name}` : 'Mira cómo quedó', tag: code, url }); }
+    else if (now && now !== me.id && (now !== was || M.players.length !== n)) tell(now, { title: 'Te toca en Sabelotodo', body: M.players.length !== n ? `${me.name} aceptó el reto. Tira el dado` : `${me.name} ya jugó. Tira el dado`, tag: code, url });
+    return challenge(db, code, me.id);
+  }
+  throw new Bad(409, 'Otro jugador se movió a la vez, inténtalo de nuevo');
+}
+
+/** Pasa todo lo del jugador `from` al jugador `to` y borra el perfil sobrante. Las llaves de `from` abren desde entonces a `to`. */
+async function absorb(db, from, to, data) {
+  const now = Date.now(), list = [
+    ['UPDATE OR IGNORE rounds SET player = ? WHERE player = ?', to, from], ['DELETE FROM rounds WHERE player = ?', from],
+    ['INSERT INTO weeks SELECT week, ?, points FROM weeks WHERE player = ? ON CONFLICT(week, player) DO UPDATE SET points = points + excluded.points', to, from], ['DELETE FROM weeks WHERE player = ?', from],
+    ['UPDATE players SET points = points + (SELECT points FROM players WHERE id = ?) WHERE id = ?', from, to],
+    ['INSERT INTO tokens SELECT token, ?, ? FROM players WHERE id = ?', to, now, from], ['UPDATE tokens SET player = ? WHERE player = ?', to, from],
+    ['UPDATE OR IGNORE results SET player = ? WHERE player = ?', to, from], ['DELETE FROM results WHERE player = ?', from],
+    ['UPDATE OR IGNORE declines SET player = ? WHERE player = ?', to, from], ['DELETE FROM declines WHERE player = ?', from],
+    ['UPDATE challenges SET owner = ? WHERE owner = ?', to, from], ['UPDATE challenges SET target = ? WHERE target = ?', to, from], ['UPDATE challenges SET target = NULL WHERE owner = ? AND target = owner', to],
+    ['UPDATE subs SET player = ? WHERE player = ?', to, from], ['DELETE FROM links WHERE player = ?', from], ['DELETE FROM saves WHERE player = ?', from],
+    ['INSERT INTO saves VALUES(?, ?, 1) ON CONFLICT(player) DO UPDATE SET data = excluded.data, v = v + 1', to, JSON.stringify(data)],
+    ['DELETE FROM players WHERE id = ?', from],
+  ];
+  for (const { code, data: raw } of await db.all('SELECT code, data FROM matches WHERE instr(data, ?) > 0', from)) {
+    const M = JSON.parse(raw);
+    if (match.seatOf(M, to) >= 0) match.leave(M, from); // jugaba contra su otro perfil
+    else { M.players[match.seatOf(M, from)].id = to; if (M.winner === from) M.winner = to; }
+    list.push(['UPDATE matches SET data = ?, v = v + 1 WHERE code = ?', JSON.stringify(M), code]);
+  }
+  await db.tx(list);
+}
+const cleanSave = d => { if (!d || typeof d !== 'object' || Array.isArray(d)) throw new Bad(400, 'Progreso no válido'); const { queue, ...o } = d; if (JSON.stringify(o).length > MAX_SAVE) throw new Bad(413, 'Progreso demasiado grande'); return o; };
+const newToken = async (db, id) => { const token = hex(random(24)); await db.run('INSERT INTO tokens VALUES(?,?,?)', await hash(token), id, Date.now()); return token; };
+/** Claves con las que el servidor firma los avisos: se crean una vez y viven solo en la base. */
+async function pushKeys(db) {
+  const get = async () => { const r = await db.get("SELECT value FROM keys WHERE name = 'push'"); return r && JSON.parse(r.value); };
+  const k = await get(); if (k) return k;
+  await db.run("INSERT INTO keys VALUES('push', ?) ON CONFLICT DO NOTHING", JSON.stringify(await newKeys())); return get();
+}
+async function notify(db, site, deliver, to, msg) {
+  const subs = await db.all('SELECT * FROM subs WHERE player = ?', to); if (!subs.length) return;
+  const keys = await pushKeys(db);
+  await Promise.allSettled(subs.map(async s => { if (await deliver(s, msg, keys, site) === false) await db.run('DELETE FROM subs WHERE endpoint = ?', s.endpoint); }));
+}
+// La llave va también en una cookie que la página no puede leer: si el navegador borra el resto, la sesión sigue siendo la misma
+const cookie = token => ({ 'set-cookie': `playbit=${token}; Path=/; Max-Age=34560000; HttpOnly; Secure; SameSite=Lax` });
+const cookieOf = req => (req.headers.get('cookie') || '').match(/(?:^|;\s*)playbit=([0-9a-f]{48})(?:;|$)/)?.[1];
+const owner = async (db, token) => { if (!token) return null; const h = await hash(token); return (await db.get('SELECT p.* FROM tokens t JOIN players p ON p.id = t.player WHERE t.token = ?', h)) || (await db.get('SELECT * FROM players WHERE token = ?', h)) || null; };
 
 const routes = {
   'GET /api/health': () => ({ ok: true, app: 'playbit' }),
   'POST /api/players': async ({ db, body }) => {
     const id = hex(random(8)), token = hex(random(24));
     await db.run('INSERT INTO players(id, token, name, avatar, created) VALUES(?,?,?,?,?)', id, await hash(token), cleanName(body.name), cleanId(body.avatar ?? 'zorro'), Date.now());
-    return { id, token };
+    return json(200, { id, token }, cookie(token));
+  },
+  // ¿Quién soy? Vale la llave del dispositivo o, si se perdió, la cookie
+  'POST /api/session': async ({ db, req, me, token }) => {
+    if (me) return json(200, { id: me.id }, cookie(token));
+    const t = cookieOf(req), p = await owner(db, t);
+    return p ? json(200, { id: p.id, token: t, name: p.name, avatar: p.avatar }, cookie(t)) : { id: null };
+  },
+  // Código para abrir este perfil en otro dispositivo. `app`: llave larga para la app que se instala desde este navegador
+  'POST /api/link': async ({ db, body, me }) => {
+    const code = body.app ? hex(random(20)) : makeCode(8), until = Date.now() + (body.app ? 400 * 864e5 : 15 * 60e3);
+    await db.tx([['DELETE FROM links WHERE until < ? OR (player = ? AND once = ?)', Date.now(), me.id, body.app ? 0 : 1], ['INSERT INTO links VALUES(?,?,?,?)', await hash(code), me.id, until, body.app ? 0 : 1]]);
+    return { code, until };
+  },
+  'POST /api/join': async ({ db, body, me }) => {
+    const h = await hash(String(body.code ?? '').replace(/[\s-]/g, '').replace(/^.{8}$/, c => c.toUpperCase())), l = await db.get('SELECT * FROM links WHERE hash = ? AND until > ?', h, Date.now()), to = l && await db.get('SELECT * FROM players WHERE id = ?', l.player);
+    if (!to || (l.once && !(await db.get('DELETE FROM links WHERE hash = ? RETURNING hash', h)))) throw new Bad(404, 'Ese código no existe o ya caducó. Pide uno nuevo');
+    const mine = body.save ? cleanSave(body.save) : null;
+    if (me && me.id !== to.id) {
+      const row = await db.get('SELECT data FROM saves WHERE player = ?', to.id), old = mine ? null : await db.get('SELECT data FROM saves WHERE player = ?', me.id);
+      const keep = row ? JSON.parse(row.data) : { name: to.name, avatar: to.avatar, named: true, points: to.points };
+      await absorb(db, me.id, to.id, joinSaves(null, mine || (old ? JSON.parse(old.data) : { points: me.points }), keep));
+    }
+    const token = me ? undefined : await newToken(db, to.id), now = await db.get('SELECT data, v FROM saves WHERE player = ?', to.id);
+    return json(200, { id: to.id, token, name: to.name, avatar: to.avatar, points: (await db.get('SELECT points FROM players WHERE id = ?', to.id)).points, v: now?.v || 0, save: now ? JSON.parse(now.data) : null }, token ? cookie(token) : {});
+  },
+  'GET /api/save': async ({ db, me }) => { const r = await db.get('SELECT data, v FROM saves WHERE player = ?', me.id); return { v: r?.v || 0, save: r ? JSON.parse(r.data) : null }; },
+  // Solo guarda si nadie lo cambió desde la versión v; si no, devuelve lo que hay para que el dispositivo lo una
+  'POST /api/save': async ({ db, body, me }) => {
+    const r = await db.get('INSERT INTO saves VALUES(?, ?, 1) ON CONFLICT(player) DO UPDATE SET data = excluded.data, v = v + 1 WHERE v = ? RETURNING v', me.id, JSON.stringify(cleanSave(body.save)), int(body.v, 0, 1e9));
+    if (r) return { ok: true, v: r.v };
+    const now = await db.get('SELECT data, v FROM saves WHERE player = ?', me.id); return { ok: false, v: now.v, save: JSON.parse(now.data) };
+  },
+  'GET /api/push': async ({ db }) => ({ key: (await pushKeys(db)).pub }),
+  'POST /api/push': async ({ db, body, me }) => {
+    const { endpoint, keys = {} } = body, b64 = /^[\w-]+=*$/;
+    if (!goodEndpoint(endpoint) || !b64.test(keys.p256dh) || keys.p256dh.length > 100 || !b64.test(keys.auth) || keys.auth.length > 40) throw new Bad(400, 'Este navegador no permite recibir avisos');
+    await db.tx([['INSERT INTO subs VALUES(?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET player = excluded.player, p256dh = excluded.p256dh, auth = excluded.auth, at = excluded.at', endpoint, me.id, keys.p256dh, keys.auth, Date.now()],
+      ['DELETE FROM subs WHERE player = ? AND endpoint NOT IN (SELECT endpoint FROM subs WHERE player = ? ORDER BY at DESC LIMIT ?)', me.id, me.id, MAX_SUBS]]);
+    return { ok: true };
+  },
+  'POST /api/push/off': async ({ db, body, me }) => { await db.run('DELETE FROM subs WHERE endpoint = ? AND player = ?', String(body.endpoint), me.id); return { ok: true }; },
+  // Manifiesto de la app que se instala desde este navegador: al abrirla entra en el mismo perfil
+  'GET /api/app.webmanifest': ({ url }) => {
+    const k = url.searchParams.get('k') || '', ic = (src, size, purpose) => ({ src: `/icons/${src}-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', ...(purpose && { purpose }) });
+    return json(200, { name: 'playbit', short_name: 'playbit', lang: 'es', id: '/', start_url: /^[0-9a-f]{40}$/.test(k) ? `/?cuenta=${k}` : '/', scope: '/', display: 'standalone', background_color: '#1788e0', theme_color: '#4f9ae8', icons: [ic('icon', 192), ic('icon', 512), ic('maskable', 512, 'maskable')] }, { 'content-type': 'application/manifest+json' });
   },
   'POST /api/sync': async ({ db, body, me }) => {
     const name = cleanName(body.name), avatar = cleanId(body.avatar), now = Date.now();
@@ -87,32 +217,49 @@ const routes = {
       : await db.all('SELECT id, name, avatar, points, points AS total FROM players WHERE points > 0 ORDER BY points DESC, created LIMIT 100');
     return rows.map(r => ({ id: r.id, name: r.name, avatar: r.avatar, points: r.points, level: levelOf(r.total) }));
   },
-  'POST /api/challenges': async ({ db, body, me }) => {
+  'POST /api/challenges': async ({ db, body, me, tell }) => {
     const cfg = cleanCfg(body.game, body.cfg), target = body.target ? cleanId(body.target) : null;
     if (target && !(await db.get('SELECT 1 AS ok FROM players WHERE id = ?', target))) throw new Bad(404, 'Ese jugador no existe');
-    const code = Array.from(random(6), b => ABC[b % ABC.length]).join('');
+    if (target === me.id) throw new Bad(400, 'No puedes retarte a ti');
+    const code = makeCode(6);
     await db.run('INSERT INTO challenges VALUES(?,?,?,?,?,?,?)', code, body.game, JSON.stringify(cfg), hex(random(5)), me.id, target, Date.now());
+    if (body.game === 'board') await db.run('INSERT INTO matches VALUES(?,?,0)', code, JSON.stringify(match.newMatch(me.id)));
+    if (target) tell(target, { title: `${me.name} te retó`, body: `${NAMES[body.game]}. Toca para aceptar el reto`, tag: code, url: `./#reto-${code}` });
     return challenge(db, code, me.id);
   },
   'GET /api/challenges': async ({ db, me }) => {
-    const list = await db.all(`${CHALLENGE} WHERE c.owner = ? OR c.target = ? OR c.code IN (SELECT code FROM results WHERE player = ?) ORDER BY c.at DESC LIMIT 40`, me.id, me.id, me.id);
+    const list = await db.all(`${CHALLENGE} WHERE c.owner = ? OR c.target = ? OR c.code IN (SELECT code FROM results WHERE player = ?) OR c.code IN (SELECT m.code FROM matches m WHERE instr(m.data, ?) > 0) ORDER BY c.at DESC LIMIT 60`, me.id, me.id, me.id, `"id":"${me.id}"`);
     if (!list.length) return [];
-    const rows = await db.all(`${RESULTS} WHERE r.code IN (SELECT value FROM json_each(?)) ORDER BY r.score DESC, r.ms`, JSON.stringify(list.map(c => c.code)));
-    return list.map(c => view(c, rows.filter(r => r.code === c.code), me.id));
+    const codes = JSON.stringify(list.map(c => c.code)), rows = await db.all(`${RESULTS} WHERE r.code IN (SELECT value FROM json_each(?)) ORDER BY r.score DESC, r.ms`, codes);
+    const games = Object.fromEntries((await db.all('SELECT code, data FROM matches WHERE code IN (SELECT value FROM json_each(?))', codes)).map(m => [m.code, JSON.parse(m.data)])), names = await faces(db, Object.values(games));
+    return list.map(c => view(c, rows.filter(r => r.code === c.code), me.id, games[c.code] && { match: match.show(games[c.code], me.id, names, { brief: true }) }));
   },
   'GET /api/challenges/:code': ({ db, code, me }) => challenge(db, code, me?.id),
-  'POST /api/challenges/:code/result': async ({ db, code, body, me }) => {
-    const c = await challenge(db, code, me.id);
+  'POST /api/challenges/:code/result': async ({ db, code, body, me, tell }) => {
+    const c = await challenge(db, code, me.id), first = !c.results.some(r => r.id === me.id);
+    if (c.match) throw new Bad(409, 'Este reto se juega por turnos');
     await db.run('INSERT INTO results VALUES(?,?,?,?,?,?,?) ON CONFLICT DO NOTHING', c.code, me.id, int(body.score, 0, markCap(c.game)), int(body.correct, 0, askCap(c.game)), int(body.total, 1, askCap(c.game)), int(Math.round(body.ms), 0, 864e5), Date.now());
+    if (first) for (const id of new Set([c.from.id, ...c.results.map(r => r.id)])) if (id !== me.id) tell(id, { title: `${me.name} ya jugó el reto`, body: c.results.some(r => r.id === id) ? `${NAMES[c.game]}. Mira quién ganó` : `${NAMES[c.game]}. Ahora te toca a ti`, tag: c.code, url: `./#reto-${c.code}` });
     return challenge(db, code, me.id);
   },
+  'POST /api/challenges/:code/decline': async ({ db, code, me, tell }) => {
+    const c = await challenge(db, code, me.id);
+    if (c.target !== me.id || c.results.some(r => r.id === me.id) || c.match?.players.some(p => p.id === me.id)) throw new Bad(409, 'Ese reto ya no se puede rechazar');
+    if (!c.declined) { await db.run('INSERT INTO declines VALUES(?,?,?) ON CONFLICT DO NOTHING', c.code, me.id, Date.now()); tell(c.from.id, { title: `${me.name} rechazó tu reto`, body: NAMES[c.game], tag: c.code, url: './#notificaciones' }); }
+    return challenge(db, code, me.id);
+  },
+  // Partida por turnos (Sabelotodo)
+  'POST /api/challenges/:code/join': ctx => play(ctx, M => match.join(M, ctx.me.id)),
+  'POST /api/challenges/:code/roll': ctx => play(ctx, (M, cfg, seed) => match.roll(M, cfg, seed, ctx.me.id)),
+  'POST /api/challenges/:code/answer': ctx => play(ctx, M => match.reply(M, ctx.me.id, int(ctx.body.n, 0, 1e6), int(ctx.body.pick, -1, 3), int(Math.round(ctx.body.ms), 0, 864e5))),
+  'POST /api/challenges/:code/leave': ctx => play(ctx, M => match.leave(M, ctx.me.id)),
 };
-const OPEN = new Set(['GET /api/health', 'POST /api/players', 'GET /api/ranking', 'GET /api/challenges/:code']);
+const OPEN = new Set(['GET /api/health', 'POST /api/players', 'GET /api/ranking', 'GET /api/challenges/:code', 'POST /api/session', 'POST /api/join', 'GET /api/push', 'GET /api/app.webmanifest']);
 
-export const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+export const json = (status, data, more) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...more } });
 
-async function answer(req, db) {
-  const url = new URL(req.url), m = url.pathname.match(/^\/api\/challenges\/([A-Za-z0-9]{6})(\/result)?$/);
+async function answer(req, db, later, deliver) {
+  const url = new URL(req.url), m = url.pathname.match(/^\/api\/challenges\/([A-Za-z0-9]{6})(\/(?:result|decline|join|roll|answer|leave))?$/);
   const key = m ? `${req.method} /api/challenges/:code${m[2] || ''}` : `${req.method} ${url.pathname}`, fn = Object.hasOwn(routes, key) && routes[key];
   if (!fn) throw new Bad(404, 'No encontrado');
   let body = {};
@@ -125,9 +272,11 @@ async function answer(req, db) {
   }
   const run = async () => {
     const token = (req.headers.get('authorization') || '').replace(/^Bearer /, '');
-    const me = token ? await db.get('SELECT * FROM players WHERE token = ?', await hash(token)) : null;
+    const me = await owner(db, token);
     if (!me && !OPEN.has(key)) throw new Bad(401, 'Sesión no válida');
-    return json(200, await fn({ db, url, body, me, code: m?.[1] }));
+    const site = url.protocol === 'https:' ? url.origin : 'https://' + url.host, tell = (to, msg) => later(notify(db, site, deliver, to, msg).catch(e => console.error(e)));
+    const r = await fn({ db, url, req, body, me, token, tell, code: m?.[1] });
+    return r instanceof Response ? r : json(200, r);
   };
   try { return await run(); } catch (e) {
     if (!/no such table/.test(e.message)) throw e;
@@ -135,16 +284,16 @@ async function answer(req, db) {
   }
 }
 
-/** Crea la función que responde a /api/. `rateLimit`: peticiones por minuto e IP. */
-export function createApi({ rateLimit = 240 } = {}) {
+/** Crea la función que responde a /api/. `rateLimit`: peticiones por minuto e IP; `deliver`: cómo se envían los avisos. */
+export function createApi({ rateLimit = 240, deliver = send } = {}) {
   const hits = new Map(); let minute = 0;
-  return async (req, db, ip) => {
+  return async (req, db, ip, later = () => {}) => { // later: lo que puede acabar después de responder
     try {
       const now = Math.floor(Date.now() / 60_000), n = now === minute ? (hits.get(ip) || 0) + 1 : 1;
       if (now !== minute) { minute = now; hits.clear(); }
       hits.set(ip, n);
       if (n > rateLimit) throw new Bad(429, 'Demasiadas peticiones, espera un momento');
-      return await answer(req, db);
+      return await answer(req, db, later, deliver);
     } catch (e) {
       if (!(e instanceof Bad)) console.error(e);
       return json(e instanceof Bad ? e.status : 500, { error: e instanceof Bad ? e.message : 'Error interno' });

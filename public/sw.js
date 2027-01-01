@@ -1,7 +1,7 @@
 // Funciona sin conexión: la app se pide a la red primero (para recibir mejoras) y cae a la copia guardada.
-const V = 'playbit-v23';
+const V = 'playbit-v24';
 const SHELL = ['./', 'css/app.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'fonts/figtree.woff2', 'fonts/modak.woff2', 'vendor/three-2.js',
-  ...['air', 'aircraft', 'app', 'avatares', 'backend', 'board', 'boardscene', 'cars', 'core', 'countries', 'drive', 'expertos', 'express', 'frases', 'fx', 'hang', 'icons', 'inventos', 'kids', 'models', 'party', 'pics', 'play', 'road', 'sparks', 'soft', 'splash', 'squad', 'stage', 'store', 'toys', 'trivia', 'trivia-mas', 'ui'].map(f => `js/${f}.js`)];
+  ...['air', 'aircraft', 'app', 'avatares', 'backend', 'board', 'boardscene', 'cars', 'core', 'countries', 'drive', 'expertos', 'express', 'frases', 'fx', 'hang', 'icons', 'inventos', 'kids', 'match', 'models', 'party', 'pics', 'play', 'progress', 'road', 'sparks', 'soft', 'splash', 'squad', 'stage', 'store', 'toys', 'trivia', 'trivia-mas', 'ui'].map(f => `js/${f}.js`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k !== V) await caches.delete(k);
@@ -21,5 +21,22 @@ self.addEventListener('fetch', e => {
     if (fixed && hit) return hit;
     try { const r = await fetch(e.request, { cache: 'no-cache' }); if (r.ok) c.put(e.request, r.clone()); return r; }
     catch (err) { if (hit) return hit; if (e.request.mode === 'navigate') return c.match('./'); throw err; }
+  })());
+});
+
+/* Avisos: llegan aunque la app esté cerrada */
+self.addEventListener('push', e => {
+  let m = {}; try { m = e.data.json(); } catch { /* aviso sin texto */ }
+  e.waitUntil((async () => {
+    for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ type: 'aviso' });
+    await self.registration.showNotification(m.title || 'playbit', { body: m.body || 'Tienes novedades', tag: m.tag, renotify: !!m.tag, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', lang: 'es', data: { url: m.url || './#notificaciones' } });
+  })());
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close(); const url = new URL(e.notification.data?.url || './', self.registration.scope).href;
+  e.waitUntil((async () => {
+    const [c] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (!c) return self.clients.openWindow(url);
+    c.postMessage({ type: 'abrir', hash: new URL(url).hash }); return c.focus();
   })());
 });

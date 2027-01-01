@@ -1,6 +1,8 @@
 // Progreso del jugador: se guarda en el dispositivo y se sincroniza cuando hay conexión.
 import { levelOf, weekKey, newSeed, compareResults, VERSUS_BONUS, TOP } from './core.js';
 import { TROPHIES, AVATARS } from './models.js';
+import { join } from './progress.js';
+import { PRIZE, WIN } from './board.js';
 
 const KEY = 'playbit:v1';
 const game = () => ({ rounds: 0, answered: 0, correct: 0, points: 0 });
@@ -27,6 +29,36 @@ try { saved = JSON.parse(localStorage.getItem(KEY)); } catch { /* sin almacenami
 export const state = merge(fresh(), upgrade(saved) || {});
 export function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* sin almacenamiento */ } }
 export function adopt(remote) { if (remote && remote.points > state.points) { const q = state.queue; Object.assign(state, merge(fresh(), upgrade(remote))); state.queue = q; save(); return true; } return false; }
+
+/* ---------- el mismo perfil en varios dispositivos ---------- */
+const BASE = 'playbit:base', BROUGHT = 'playbit:traido', get = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sin almacenamiento */ } };
+/** Lo que se comparte: todo menos la cola de envíos y los ajustes del dispositivo. */
+export const portable = () => { const { queue, sound, ...o } = JSON.parse(JSON.stringify(state)); return o; };
+const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const become = s => { const { queue, sound } = state; Object.assign(state, merge(fresh(), s), { queue, sound }); save(); };
+/** Pone el perfil recibido al abrir o unir una cuenta. */
+export function takeOver(r) { become({ ...(r.save || portable()), points: Math.max(r.points, r.save?.points || 0), ...(!r.save && { name: r.name, avatar: r.avatar, named: true }) }); put(BASE, { id: r.id, v: r.v, save: r.save }); }
+/** Iguala el progreso con el guardado en el servidor; si otro dispositivo avanzó, une lo nuevo de los dos. Devuelve si aquí cambió algo. */
+export async function share(net) {
+  let b = get(BASE), changed = false; if (b?.id !== net.id) b = { id: net.id, v: 0, save: null };
+  for (let i = 0; i < 5; i++) {
+    const mine = portable(); let r;
+    if (b.save && equal(mine, b.save)) { r = await net.pull(); if (r.v === b.v) return changed; } else { put(BASE, { ...b, sent: mine }); r = await net.push(b.v, mine); if (r.ok) { put(BASE, { id: net.id, v: r.v, save: mine }); return changed; } }
+    if (!r.save) { b = { id: net.id, v: 0, save: null }; continue; }
+    const from = b.sent && equal(b.sent, r.save) ? b.sent : b.save; // un envío anterior llegó aunque no lo supiéramos
+    become(join(from, portable(), r.save)); b = { id: net.id, v: r.v, save: r.save }; put(BASE, b); changed = true;
+  }
+  return changed;
+}
+/* De la versión sin servidor (GitHub Pages) a esta: el progreso viaja en el enlace. Repetirlo solo añade lo nuevo. */
+export const pack = () => { const { sudokuSave, vs, seenVs, ...o } = portable(); return btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ save: o, queue: state.queue })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+export function unpack(text) {
+  const { save: s, queue } = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)))), last = get(BROUGHT), { points = 0 } = join(last, { points: 0 }, s);
+  return { points, take: () => { // solo lo nuevo desde la última vez
+    const { shelf, name, avatar, named, sudokuSave } = state; become({ ...join(last || {}, portable(), { ...s, sudokuSave: null }), shelf: shelf.some(Boolean) ? shelf : s.shelf, ...(named || !s.named ? { name, avatar, named } : {}), sudokuSave });
+    const have = new Set([...state.queue.map(r => r.id)]); state.queue.push(...(Array.isArray(queue) ? queue : []).filter(r => Number.isInteger(r?.points) && r.points >= 0 && r.points <= 900 && /^[\w-]{1,40}$/.test(r.id) && Number.isInteger(r.at) && !have.has(r.id)).map(({ id, game, points, at }) => ({ id, game, points, at }))); put(BROUGHT, s); save();
+  } };
+}
 
 /* Preguntas ya vistas en este dispositivo, para no repetirlas en las rondas siguientes */
 const SEEN = 'playbit:vistas'; let seen = {};
@@ -86,12 +118,12 @@ export function checkAchievements() {
 }
 export const earnedTrophies = () => TROPHIES.filter(t => t.level <= levelOf(state.points));
 
-function addPoints(gameId, points) {
+function addPoints(gameId, points, id = newSeed() + newSeed()) {
   const now = new Date(), before = levelOf(state.points);
   state.points += points;
   state.days[dayKey(now)] = (state.days[dayKey(now)] || 0) + points;
   const w = weekKey(now); state.weeks = { [w]: (state.weeks[w] || 0) + points };
-  state.queue.push({ id: newSeed() + newSeed(), game: gameId, points, at: now.getTime() });
+  state.queue.push({ id, game: gameId, points, at: now.getTime() });
   const after = levelOf(state.points);
   return {
     before, after,
@@ -101,7 +133,7 @@ function addPoints(gameId, points) {
 }
 
 /** Anota una partida terminada. log = [{ diff, ok, points, mode }] (una entrada por pregunta). Completarla abre el nivel siguiente. */
-export function record({ game: id, level, versus, points, correct, total, ms, log = [], sudoku, cans = 0, kills = 0, mark = 0, won, done, stars = 0 }) {
+export function record({ game: id, level, versus, points, correct, total, ms, log = [], sudoku, cans = 0, kills = 0, mark = 0, won, done, stars = 0, round }) {
   const g = G(id), c = C(), perfect = correct === total && total >= 10;
   let opened = 0;
   if (done && !versus) {
@@ -122,7 +154,7 @@ export function record({ game: id, level, versus, points, correct, total, ms, lo
   if (id === 'board' && won) c.board++;
   if (id === 'drive') { c.gas += cans; state.best.drive = Math.max(state.best.drive, points); }
   if (id === 'air') { c.kills += kills; state.best.air = Math.max(state.best.air, mark); } // décimas de segundo
-  const up = addPoints(id, points);
+  const up = addPoints(id, points, round);
   save();
   return { ...up, opened, achievements: checkAchievements() };
 }
@@ -135,8 +167,11 @@ export function settle(list, myId) {
     if (!mine || !rivals.length || state.seenVs[c.code]) continue;
     const best = rivals.reduce((a, b) => (compareResults(b, a) > 0 ? b : a)), cmp = compareResults(mine, best);
     const won = cmp > 0; state.seenVs[c.code] = won ? 'win' : cmp < 0 ? 'loss' : 'tie';
-    let up = null; if (won) { state.count.wins++; up = addPoints('versus', VERSUS_BONUS); } else if (cmp < 0) state.count.losses++;
-    done.push({ c, won, tie: !cmp, rival: best, up });
+    const p = c.match?.players.find(q => q.id === myId); // en una partida por turnos los puntos de las preguntas llegan al terminar
+    const game = p && record({ game: 'board', level: 1, versus: true, points: Math.min(900, p.ok * PRIZE + (won ? WIN : 0)), correct: p.ok, total: p.asked, ms: p.ms, log: Array.from({ length: p.asked }, (_, i) => ({ ok: i < p.ok })), won, round: 'partida-' + c.code });
+    let up = null; if (won) { state.count.wins++; up = addPoints('versus', VERSUS_BONUS, 'reto-' + c.code); } else if (cmp < 0) state.count.losses++;
+    if (game) up = up ? { ...up, before: game.before, trophies: [...game.trophies, ...up.trophies], avatars: [...game.avatars, ...up.avatars] } : game;
+    done.push({ c, won, tie: !cmp, rival: best, up, points: (p ? p.ok * PRIZE + (won ? WIN : 0) : 0) + (won ? VERSUS_BONUS : 0), achievements: game?.achievements || [] });
   }
   if (done.length) save();
   return done;

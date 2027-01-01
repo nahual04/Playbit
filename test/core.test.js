@@ -201,11 +201,21 @@ test('Sabelotodo: 12 preguntas de adultos por tema y nivel, sin repetir las de o
   for (const cats of [['arte'], ['deporte', 'ciencia']]) for (const n of [24, 54]) assert.deepEqual([...new Set(B.makeSquares(n, cats).filter(q => q.cat).map(q => q.cat))].sort(), [...cats].sort());
   assert.deepEqual(B.makeSquares(24), B.makeSquares(24, Object.keys(B.THEMES))); assert.equal(B.makeGame([], 'corta', []).cats.length, 8);
 });
-test('Sabelotodo en retos: mismos dados, marca por casilla o por turnos sobrantes y configuración saneada', () => {
-  for (let t = 1; t <= 20; t++) { const d = B.duelDie('abc', t); assert.ok(d >= 1 && d <= 6); assert.equal(d, B.duelDie('abc', t)); }
-  assert.ok(B.duelMark('corta', 24, 10) < B.duelMark('corta', 25, 10)); assert.ok(B.duelMark('corta', 25, 10) < B.duelMark('corta', 25, 7));
-  const cfg = { length: 'corta' }; assert.equal(B.duelText(cfg, B.duelMark('corta', 25, 7)), 'Meta en 7 turnos'); assert.equal(B.duelText(cfg, B.duelMark('corta', 18, 10)), 'Casilla 18'); assert.equal(B.duelText(cfg, 0), 'Salida');
-  const G = B.makeDuel({ length: 'larga', map: 'playa', cats: ['x'], level: 9 }, 's', { name: 'Yo', avatar: 'gato' }); assert.equal(G.map, 'mundo'); assert.equal(G.cats.length, 8); assert.equal(G.players[0].level, 1); assert.equal(G.duel.turns, 20);
+test('unir progreso: suma lo nuevo de cada dispositivo una sola vez y conserva lo mejor', async () => {
+  const { join } = await import('../public/js/progress.js'), base = { points: 100, name: 'Ana', named: true, games: { math: { rounds: 2 } }, levels: { math: 3 }, stars: { math: { 1: 2 } }, days: { a: 100 }, weeks: { '2026-W01': 100 }, ach: { x: 5 }, shelf: ['cubo'] };
+  const a = { ...base, points: 150, games: { math: { rounds: 3 } }, days: { a: 150 }, weeks: { '2026-W02': 50 }, name: 'Anita' }, b = { ...base, points: 130, games: { math: { rounds: 3 }, flags: { rounds: 1 } }, levels: { math: 5 }, stars: { math: { 1: 1, 2: 3 } }, ach: { x: 7, y: 9 } };
+  const o = join(base, a, b); assert.deepEqual([o.points, o.games, o.levels.math, o.stars.math, o.days.a, o.name, o.ach, o.weeks], [180, { math: { rounds: 4 }, flags: { rounds: 1 } }, 5, { 1: 2, 2: 3 }, 150, 'Anita', { x: 5, y: 9 }, { '2026-W02': 50 }]);
+  assert.equal(join(base, base, base).points, 100); assert.equal(join(null, { points: 40, name: 'B', named: true }, base).points, 140); assert.equal(join(null, { points: 40, name: 'B', named: true }, base).name, 'Ana');
+});
+test('avisos: el cifrado coincide con el ejemplo oficial (RFC 8291)', async () => {
+  const { encrypt, b64, un64 } = await import('../push.js'), pub = 'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8', u = un64(pub), P = { name: 'ECDH', namedCurve: 'P-256' };
+  const pair = { privateKey: await crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: b64(u.slice(1, 33)), y: b64(u.slice(33)), d: 'yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw' }, P, true, ['deriveBits']), publicKey: await crypto.subtle.importKey('raw', u, P, true, []) };
+  const out = await encrypt('When I grow up, I want to be a watermelon', { p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', auth: 'BTBZMqHH6r4Tts7J_aSIgg' }, { pair, salt: un64('DGv6ra1nlYgDCS1FRnbzlw') });
+  assert.equal(b64(out), 'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN');
+});
+test('Sabelotodo en retos: muestra las marcas antiguas y sanea la configuración', () => {
+  const cfg = { length: 'corta' }; assert.equal(B.duelText(cfg, 28), 'Meta en 7 turnos'); assert.equal(B.duelText(cfg, 18), 'Casilla 18'); assert.equal(B.duelText(cfg, 0), 'Salida');
+  assert.equal(B.duelName({ length: 'larga', map: 'playa', level: 9 }), 'Fácil, Vuelta al mundo');
 });
 
 test('dibujo sin tarjeta gráfica: tapa lo de atrás, recorta lo que pasa tras la cámara y deja transparente el fondo', async () => {

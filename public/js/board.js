@@ -96,15 +96,9 @@ export function close(G, mv, ok) {
   return { won };
 }
 /* ---------- retos ---------- */
-/** En un reto cada quien juega solo, en el mismo tablero y con los mismos dados, con estos turnos como máximo. */
-export const DUEL_TURNS = { corta: 10, media: 15, larga: 20 };
-export const DUEL_SECS = 30; // segundos para contestar cada pregunta
+// Los retos se juegan por turnos (match.js). Los primeros se jugaban en solitario, con turnos contados: aquí queda lo necesario para enseñar sus marcas.
+const DUEL_TURNS = { corta: 10, media: 15, larga: 20 };
 const clean = c => ({ length: LENGTHS[c?.length] ? c.length : 'corta', cats: themesOf(c?.cats), map: mapsFor(LENGTHS[c?.length] ? c.length : 'corta').includes(c?.map) ? c.map : 'mundo', level: LEVELS[c?.level - 1] ? c.level : 1 });
-/** Partida de un reto a partir de su configuración. */
-export const makeDuel = (cfg, seed, me) => { const c = clean(cfg); return { ...makeGame([{ name: me.name, avatar: me.avatar, me: true, level: c.level }], c.length, c.cats, c.map), duel: { seed, turns: DUEL_TURNS[c.length] } }; };
-export const duelDie = (seed, turn) => rng(`${seed}:dado:${turn}`).int(1, 6);
-/** Marca: la casilla alcanzada o, si llegó a la meta, una más por cada turno que le sobró. Más es mejor. */
-export const duelMark = (length, pos, used) => { const goal = LENGTHS[length][1] + 1; return pos < goal ? pos : goal + DUEL_TURNS[length] - used; };
 export const duelText = (cfg, mark) => { const { length } = clean(cfg), goal = LENGTHS[length][1] + 1; if (mark < goal) return mark ? `Casilla ${mark}` : 'Salida'; const n = goal + DUEL_TURNS[length] - mark; return `Meta en ${n} turno${n === 1 ? '' : 's'}`; };
 export const duelName = cfg => { const c = clean(cfg); return `${LEVELS[c.level - 1]}, ${MAPS[c.map][0]}`; };
 

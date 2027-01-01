@@ -1,8 +1,9 @@
-// Sabelotodo: juego de mesa con tablero 3D, dado y preguntas para 2 a 6 jugadores en el mismo dispositivo, o en solitario para un reto.
+// Sabelotodo: juego de mesa con tablero 3D, dado y preguntas para 2 a 6 jugadores en el mismo dispositivo, o por turnos entre varios dispositivos en un reto.
 import * as T from '../vendor/three-2.js';
 import { arena } from './stage.js';
 import { rng, levelOf, newSeed } from './core.js';
-import { THEMES, MAPS, mapsFor, makeTrack, themesOf, LENGTHS, LEVELS, MAX_PLAYERS, PRIZE, WIN, makeSquares, makeGame, move, close, standings, question, botHits, skin, tints, DUEL_SECS, duelDie, duelMark } from './board.js';
+import { THEMES, MAPS, mapsFor, makeTrack, themesOf, LENGTHS, LEVELS, MAX_PLAYERS, PRIZE, WIN, makeSquares, makeGame, move, close, standings, question, botHits, skin, tints } from './board.js';
+import { SECS, seatOf } from './match.js';
 import { LANDS, makeScene, makeDie, makeToken, FACE, COLORS, HALF } from './boardscene.js';
 import { makeSparks, rand } from './sparks.js';
 import { loadFlag, countdown, timeHtml, paintTime } from './play.js';
@@ -70,8 +71,13 @@ export function lobby(el, { back, play }) {
 }
 
 /* ---------- partida ---------- */
-export function playBoard({ el, game: G, onQuit, onEnd, onScore, again, home }) {
-  const D = G.duel, told = []; // reto: turnos contados, mismos dados y preguntas para todos, y reloj en cada pregunta
+/** Partida de un reto tal como estaba antes de la jugada n: reconstruye las casillas con el registro. */
+export function rewind(V, cfg, me, n) {
+  const t = tints(V.players.map(p => p.avatar)), log = V.log.filter(e => e.n >= n);
+  return { length: cfg.length, map: cfg.map, cats: themesOf(cfg.cats), turn: log[0]?.p ?? Math.min(V.turn, V.players.length - 1), round: V.round, players: V.players.map((p, i) => ({ id: p.id, name: p.name, avatar: p.avatar, tint: t[i], me: p.id === me, level: cfg.level, pos: log.find(e => e.p === i)?.from ?? p.pos, ok: p.ok, asked: p.asked })) };
+}
+/** online = { me, view, roll(), answer(n, pick, ms), load(), over(view), since }: la partida vive en el servidor y aquí solo se enseña. */
+export function playBoard({ el, game: G, online: O, onQuit, onEnd, again, home }) {
   const squares = makeSquares(LENGTHS[G.length][1], G.cats), last = squares.length - 1, dice = rng(newSeed()), P = G.players, asked = []; let spent = G.ms || 0;
   mount(el, `<section class="game g-drive g-board"><canvas class="road" role="img" aria-label="Tablero de Sabelotodo"></canvas><div class="tagsx" aria-hidden="true"></div>
     <header class="bar"><button class="round" data-do="quit" aria-label="Salir">${icon('x')}</button><ol class="train">${P.map((p, i) => `<li style="--p:${COLORS[i]}" aria-label="${esc(p.name)}">${img(skin(p), 128)}<b>0</b></li>`).join('')}</ol><button class="round" data-do="map" aria-label="Ver todo el tablero" aria-pressed="false">${icon('map-trifold')}</button></header>
@@ -161,56 +167,109 @@ export function playBoard({ el, game: G, onQuit, onEnd, onScore, again, home }) 
   const hideDie = () => tween(220, k => { die.scale.setScalar(Math.max(0.01, 1 - k)); if (k === 1) die.visible = false; });
 
   /* paneles */
-  const clk = D && countdown({ paused: () => false, onTick: (l, t) => $('.clockbar', dock) && paintTime(dock, l, t, x => String(Math.ceil(x / 1000))), onEnd: () => busy?.(-1) });
-  const score = (used, pos = P[0].pos) => ({ score: duelMark(G.length, pos, used), correct: P[0].ok, total: Math.max(1, P[0].asked), ms: Math.round(clk.spent) });
-  const press = () => new Promise(r => { busy = r; }), acts = { roll: () => busy?.(), pick: v => busy?.(+v), next: () => busy?.(), again: () => again(), home: () => home() };
+  const clk = O && countdown({ paused: () => false, onTick: (l, t) => $('.clockbar', dock) && paintTime(dock, l, t, x => String(Math.ceil(x / 1000))), onEnd: () => busy?.(-1) });
+  const press = () => new Promise(r => { busy = r; }), acts = { roll: () => busy?.(), pick: v => busy?.(+v), next: () => busy?.(), again: () => again(), home: () => home(), quit: () => onQuit() };
   function setDock(html, cls = '') { dock.className = 'dock ' + cls; mount(dock, html, acts); panel = cls === 'quiz' || cls === 'fin'; }
-  async function ask(p, sq) {
-    const goal = sq.type === 'goal', r = D ? rng(`${D.seed}:pregunta:${G.round}:${goal ? 'meta' : sq.cat}`) : dice, cat = goal ? r.pick(themesOf(G.cats)) : sq.cat, [name, ic, color] = THEMES[cat], q = question(cat, p.level, D ? told : seenIn('board'), r), good = q.options.indexOf(q.answer);
-    told.push(q.key); markSeen('board', [q.key]); sound('whoosh');
-    setDock(`<div class="qcard" style="--q:${color}"><header>${icon(ic)}<div><b>${goal ? 'Pregunta final' : name}</b><small>${goal ? `${name}. Si aciertas, ganas` : `Pregunta para ${esc(p.name)}`}</small></div>${img(skin(p), 128)}</header>${D ? timeHtml : ''}${q.flag ? '<div class="fl"></div>' : ''}<h2>${esc(q.q)}</h2><div class="opts${q.flags ? ' flg' : ''}">${q.options.map((o, i) => `<button class="opt" data-do="pick" data-v="${i}" ${p.bot ? 'disabled' : ''}><kbd>${'ABCD'[i]}</kbd>${q.flags ? '' : esc(o)}</button>`).join('')}</div><footer aria-live="polite">${p.bot ? `<p>${esc(p.name)} está pensando</p>` : ''}</footer></div>`, 'quiz');
+  /** Hace la pregunta de la casilla. En un reto llega hecha (ready) y quien corrige es el servidor (judge). */
+  async function ask(p, sq, ready, judge) {
+    const goal = sq.type === 'goal', cat = ready?.cat || (goal ? dice.pick(themesOf(G.cats)) : sq.cat), [name, ic, color] = THEMES[cat], q = ready || question(cat, p.level, seenIn('board'), dice); let good = ready ? -1 : q.options.indexOf(q.answer);
+    if (!ready) markSeen('board', [q.key]); sound('whoosh');
+    setDock(`<div class="qcard" style="--q:${color}"><header>${icon(ic)}<div><b>${goal ? 'Pregunta final' : name}</b><small>${goal ? `${name}. Si aciertas, ganas` : `Pregunta para ${esc(p.name)}`}</small></div>${img(skin(p), 128)}</header>${ready ? timeHtml : ''}${q.flag ? '<div class="fl"></div>' : ''}<h2>${esc(q.q)}</h2><div class="opts${q.flags ? ' flg' : ''}">${q.options.map((o, i) => `<button class="opt" data-do="pick" data-v="${i}" ${p.bot ? 'disabled' : ''}><kbd>${'ABCD'[i]}</kbd>${q.flags ? '' : esc(o)}</button>`).join('')}</div><footer aria-live="polite">${p.bot ? `<p>${esc(p.name)} está pensando</p>` : ''}</footer></div>`, 'quiz');
     if (q.flags) q.options.forEach((c, i) => loadFlag(c).then(m => { m.alt = ''; $$('.opt', dock)[i]?.append(m); }).catch(() => {}));
     if (q.flag) loadFlag(q.flag).then(i => { i.alt = ''; $('.fl', dock)?.append(i); }).catch(() => {});
     $('.opt:not(:disabled)', dock)?.focus({ preventScroll: true });
-    let pick; if (p.bot) { await wait(1700); pick = botHits(p.level, dice) ? good : dice.pick([0, 1, 2, 3].filter(i => i !== good)); } else { clk?.start(DUEL_SECS); pick = await press(); clk?.stop(); }
-    if (dead) return; const ok = pick === good, right = q.flags ? `la ${'ABCD'[good]}` : `“${esc(q.answer)}”`, btn = $$('.opt', dock); btn.forEach(b => { b.disabled = true; }); btn[pick]?.classList.add(ok ? 'ok' : 'no'); btn[good].classList.add('ok'); sound(ok ? 'ok' : 'no'); asked.push({ me: p.me, ok, diff: p.level, mode: 'choice' });
+    let pick; if (p.bot) { await wait(1700); pick = botHits(p.level, dice) ? good : dice.pick([0, 1, 2, 3].filter(i => i !== good)); } else { const t = Date.now(); clk?.start(ready ? ready.left : SECS); pick = await press(); clk?.stop(); if (ready && !dead) { $$('.opt', dock).forEach((b, i) => { b.disabled = true; b.classList.toggle('sent', i === pick); }); good = await judge(pick, Date.now() - t); if (good === null) return null; } }
+    if (dead) return; const ok = pick === good, right = q.flags ? `la ${'ABCD'[good]}` : `“${esc(q.options[good])}”`, btn = $$('.opt', dock); btn.forEach(b => { b.disabled = true; }); btn[pick]?.classList.add(ok ? 'ok' : 'no'); btn[good].classList.add('ok'); sound(ok ? 'ok' : 'no'); asked.push({ me: p.me, ok, diff: p.level, mode: 'choice' });
     const note = goal ? (ok ? '¡Llegaste a la meta!' : `Era ${right}. Vuelves a la casilla ${p.pos}`) : ok ? '¡Correcto! Te quedas en la casilla' : `Era ${right}. Vuelves ${p.pos ? `a la casilla ${p.pos}` : 'a la salida'}`;
     $('footer', dock).innerHTML = `<p class="${ok ? 'yes' : 'nope'}">${pick < 0 ? 'Se acabó el tiempo. ' : ''}${note}</p>${p.bot ? '' : `<button class="btn wide" data-do="next">${goal && ok ? '¡A celebrar!' : 'Seguir'}</button>`}`; if (ok) burst($('.qcard', dock), { n: 26, y: 0.2 });
     if (p.bot) await wait(1900); else { $('footer .btn', dock).focus({ preventScroll: true }); await press(); }
     return ok;
   }
+  /** Enseña la tirada y mueve la ficha. Devuelve si la casilla era una señal, que se resuelve aquí mismo. */
+  async function advance(i, rolled, mv) {
+    const m = men[i]; wide = false; $('[data-do=map]', el).setAttribute('aria-pressed', false); setDock(''); await throwDie(rolled); if (dead) return;
+    hideDie(); await walk(i, mv.to); if (dead || mv.then === null) return false;
+    const up = mv.then > mv.to, n = Math.abs(mv.then - mv.to); say(up ? `¡Avanzas ${n}!` : `Retrocedes ${n}`, up ? 'good' : 'bad'); sound(up ? 'power' : 'skid'); await tween(600, k => { m.spinY = up ? out(k) * 6.283 : Math.sin(k * 25) * 0.4 * (1 - k); m.jump = up ? Math.sin(k * Math.PI) * 0.8 : 0; }); m.spinY = 0; await walk(i, mv.then); return true;
+  }
+  /** Acierto: salta de alegría. Fallo: vuelve a donde estaba. */
+  async function react(i, ok, from) {
+    const m = men[i]; setDock(''); if (ok) { sound('star'); await tween(800, k => { m.jump = Math.abs(Math.sin(k * Math.PI * 2)) * 1.3 * (1 - k * 0.4); m.spinY = out(k) * 6.283 * 2; }); } else { await tween(650, k => { m.spinY = Math.sin(k * 22) * 0.6 * (1 - k); m.sq = 1 - Math.sin(k * Math.PI) * 0.25; }); await walk(i, from); }
+    m.spinY = 0; m.jump = 0; m.sq = 1;
+  }
+  const nowHtml = (p, text) => `<div class="now">${img(skin(p), 128)}<p><b>${esc(p.name)}</b><small>${text}</small></p></div>`, rollBtn = `<button class="btn" data-do="roll">${icon('dice-five')}Tirar el dado</button>`;
+  const focusOn = i => { G.turn = i; board(); focus = i; men[i].wide = 0; };
   async function turn() {
-    const i = G.turn, p = P[i], m = men[i]; board(); focus = i; m.wide = 0; if (!D) { table.save = { ...G, ms: spent }; keep(); }
-    if (p.bot) { setDock(`<div class="now">${img(skin(p), 128)}<p><b>${esc(p.name)}</b><small>Le toca a la app</small></p></div>`); await wait(1100); }
-    else { setDock(`<div class="now">${img(skin(p), 128)}<p><b>${esc(p.name)}</b><small>${D ? `Turno ${G.round} de ${D.turns}` : p.me && P.filter(x => !x.bot).length < 2 ? 'Es tu turno' : 'Te toca tirar'}</small></p></div><button class="btn" data-do="roll">${icon('dice-five')}Tirar el dado</button>`); $('.btn', dock).focus({ preventScroll: true }); await press(); }
-    if (dead) return; wide = false; $('[data-do=map]', el).setAttribute('aria-pressed', false); setDock(''); const rolled = D ? duelDie(D.seed, G.round) : dice.int(1, 6), nth = G.round; await throwDie(rolled); if (dead) return;
-    const mv = move(G, squares, rolled); hideDie(); await walk(i, mv.to); if (dead) return; let ok = false;
-    if (mv.then !== null) {
-      const up = mv.then > mv.to, n = Math.abs(mv.then - mv.to); say(up ? `¡Avanzas ${n}!` : `Retrocedes ${n}`, up ? 'good' : 'bad'); sound(up ? 'power' : 'skid'); await tween(600, k => { m.spinY = up ? out(k) * 6.283 : Math.sin(k * 25) * 0.4 * (1 - k); m.jump = up ? Math.sin(k * Math.PI) * 0.8 : 0; }); m.spinY = 0; await walk(i, mv.then);
-    } else { ok = await ask(p, mv.square); if (dead) return; }
-    const res = close(G, mv, ok); if (D) onScore(score(nth, res.won ? last : p.pos));
-    if (res.won) return finale(i, nth);
-    if (mv.then === null) {
-      setDock(''); if (ok) { sound('star'); await tween(800, k => { m.jump = Math.abs(Math.sin(k * Math.PI * 2)) * 1.3 * (1 - k * 0.4); m.spinY = out(k) * 6.283 * 2; }); } else { await tween(650, k => { m.spinY = Math.sin(k * 22) * 0.6 * (1 - k); m.sq = 1 - Math.sin(k * Math.PI) * 0.25; }); await walk(i, mv.from); }
-      m.spinY = 0; m.jump = 0; m.sq = 1;
+    const i = G.turn, p = P[i]; focusOn(i); table.save = { ...G, ms: spent }; keep();
+    if (p.bot) { setDock(nowHtml(p, 'Le toca a la app')); await wait(1100); }
+    else { setDock(nowHtml(p, p.me && P.filter(x => !x.bot).length < 2 ? 'Es tu turno' : 'Te toca tirar') + rollBtn); $('.btn', dock).focus({ preventScroll: true }); await press(); }
+    if (dead) return; const rolled = dice.int(1, 6), mv = move(G, squares, rolled), sign = await advance(i, rolled, mv); if (dead) return;
+    const ok = sign ? false : await ask(p, mv.square); if (dead) return;
+    const res = close(G, mv, ok); if (res.won) return finale(i);
+    if (!sign) await react(i, ok, mv.from);
+    board(); await wait(250); if (!dead) turn();
+  }
+
+  /* ---------- reto por turnos: el servidor tira, pregunta y corrige ---------- */
+  let M = O?.view, seen = O?.since ?? 0; // primera jugada que aún no se ha enseñado aquí
+  /** Repite una petición hasta que llega. Devuelve null si el servidor dice que ya no corresponde. */
+  async function reach(f) {
+    for (;;) {
+      try { return await f(); } catch (e) {
+        if (dead) return null; if (e.status === 409 || e.status === 404) { toast(e.message); return null; }
+        const old = [...dock.childNodes], cls = dock.className; const note = document.createElement('div'); note.className = 'now'; note.innerHTML = '<p><b>Sin conexión</b><small>Tu turno está guardado</small></p>'; const b = document.createElement('button'); b.className = 'btn'; b.textContent = 'Reintentar'; dock.className = 'dock'; dock.replaceChildren(note, b); await new Promise(r => { b.onclick = r; }); if (dead) return null; dock.className = cls; dock.replaceChildren(...old);
+      }
     }
-    board(); await wait(250); if (dead) return; if (D && nth >= D.turns) return stop(nth); turn();
   }
-  /** Fin de un reto: guarda la marca y enseña el resumen. */
-  function closeDuel(used, hit) {
-    const p = P[0], s = score(used), pts = p.ok * PRIZE + (hit ? WIN : 0), gain = onEnd({ points: pts, correct: s.correct, total: s.total, ms: s.ms, log: asked, done: false, won: hit });
-    setDock(`<div class="qcard fin"><h1>${hit ? '¡Llegaste a la meta!' : 'Fin de los turnos'}</h1><p class="got">${hit ? `Lo lograste en <b>${used}</b> de ${D.turns} turnos` : p.pos ? `Llegaste a la casilla <b>${p.pos}</b> de ${last - 1}` : 'Te quedaste en la salida'}</p><p class="got">${p.ok} de ${p.asked} aciertos, sumaste <b>+${gain}</b> puntos</p><div class="two"><button class="btn" data-do="again">Ver el reto</button><button class="btn soft" data-do="home">${icon('house')}Inicio</button></div></div>`, 'fin');
-    $('.btn', dock).focus({ preventScroll: true });
+  const mine = () => seatOf(M, O.me), fresh = v => { M = v; v.players.forEach((q, i) => { if (P[i]) Object.assign(P[i], { ok: q.ok, asked: q.asked }); }); };
+  const settleSeat = i => { P[i].pos = M.players[i].pos; board(); };
+  /** Enseña lo que hicieron los demás desde la última vez. */
+  async function replay() {
+    const list = M.log.filter(e => e.n >= seen);
+    for (const e of list) {
+      const p = P[e.p]; if (!p) return; focusOn(e.p); setDock(nowHtml(p, `Sacó un ${e.die}`)); await wait(700); if (dead) return;
+      const sign = await advance(e.p, e.die, e); if (dead) return;
+      if (!sign) { setDock(nowHtml(p, e.ok ? 'Acertó la pregunta' : 'Falló la pregunta')); await wait(900); if (dead) return; if (!(M.over && M.winner === p.id && e === list.at(-1))) await react(e.p, e.ok, e.from); }
+      p.pos = e.ok === undefined ? e.then : e.ok ? e.to : e.from; board(); seen = e.n + 1; O.saw(seen); if (dead) return; await wait(200);
+    }
+    seen = M.n; O.saw(seen);
   }
-  async function stop(used) { const m = men[0]; sound('win'); say('¡Fin!', 'good'); await tween(900, k => { m.spinY = out(k) * 6.283; m.jump = Math.sin(k * Math.PI); }); m.spinY = 0; m.jump = 0; if (!dead) closeDuel(used, false); }
-  async function finale(i, used) { // el ganador crece, gira y salta bajo los fuegos artificiales mientras los demás lo celebran
-    const m = men[i], p = P[i]; won = true; $('.g-board', el).classList.add('party3'); if (!D) { table.save = null; keep(); } board(); setDock(''); m.free = false; sound('level'); say(`¡Gana ${p.name}!`, 'good win'); burst($('.g-board', el), { n: 70, y: 0.35, power: 1.3 }); burst($('.g-board', el), { n: 40, x: 0.2, y: 0.4, delay: 500 }); burst($('.g-board', el), { n: 40, x: 0.8, y: 0.4, delay: 800 });
+  async function online() {
+    for (;;) {
+      if (M.players.length !== P.length) return O.reload(); // entró alguien más
+      await replay(); if (dead) return;
+      if (M.over) { const w = M.players.findIndex(p => p.id === M.winner); return w < 0 ? onQuit() : finale(w); }
+      const i = mine();
+      if (M.turn !== i) { // turno de otro: se puede salir, la partida sigue guardada
+        const q = P[M.turn]; if (q) focusOn(M.turn); else { focus = 'wide'; G.turn = i; board(); }
+        setDock(`<div class="now">${q ? img(skin(q), 128) : ''}<p><b>${q ? `Le toca a ${esc(q.name)}` : 'Falta que alguien acepte'}</b><small>Puedes salir, la partida queda guardada</small></p></div><button class="btn" data-do="quit">Salir</button>`);
+        const n = M.n, k = M.players.length; while (!dead && M.n === n && !M.over) { await new Promise(r => setTimeout(r, 4000)); if (dead) return; if (document.hidden) continue; try { const v = await O.load(); if (v) fresh(v); } catch { /* se reintenta */ } if (M.players.length !== k) break; }
+        continue;
+      }
+      const p = P[i], before = M.n; focusOn(i); if (men[i].at !== p.pos) { men[i].at = p.pos; }
+      let was = M.pend;
+      if (!was) {
+        setDock(nowHtml(p, 'Te toca tirar') + rollBtn); $('.btn', dock).focus({ preventScroll: true }); await press(); if (dead) return; $('.btn', dock).disabled = true;
+        const v = await reach(O.roll); if (dead) return; if (!v) { const l = await reach(O.load); if (dead) return; if (l) fresh(l); seen = Math.max(seen, before); continue; } fresh(v);
+      }
+      const pend = M.pend, e = pend || M.log.find(x => x.n === before); if (!e) continue;
+      if (was) { setDock(nowHtml(p, 'Seguimos con tu pregunta')); await walk(i, pend.to); } else await advance(i, e.die, { to: e.to, then: pend ? null : e.then ?? null });
+      if (dead) return;
+      if (!pend) { seen = before + 1; O.saw(seen); settleSeat(i); await wait(250); continue; }
+      let hit = false; const ok = await ask(p, { type: pend.goal ? 'goal' : 'ask' }, { ...pend.q, left: pend.left }, async (pick, ms) => { const v = await reach(() => O.answer(before, pick, ms)); if (!v) return null; fresh(v); const l = v.log.find(x => x.n === before); hit = l.ok; return l.good; });
+      if (dead) return; if (ok === null) { const l = await reach(O.load); if (dead) return; if (l) fresh(l); await walk(i, M.players[i].pos); continue; }
+      seen = before + 1; O.saw(seen); if (M.over && M.winner === p.id) { settleSeat(i); return finale(i); }
+      await react(i, hit, pend.from); if (dead) return; settleSeat(i); await wait(250);
+    }
+  }
+  async function finale(i) { // el ganador crece, gira y salta bajo los fuegos artificiales mientras los demás lo celebran
+    const m = men[i], p = P[i]; won = true; G.turn = i; focus = i; $('.g-board', el).classList.add('party3'); if (!O) { table.save = null; keep(); } board(); setDock(''); m.free = false; sound('level'); say(`¡Gana ${p.name}!`, 'good win'); burst($('.g-board', el), { n: 70, y: 0.35, power: 1.3 }); burst($('.g-board', el), { n: 40, x: 0.2, y: 0.4, delay: 500 }); burst($('.g-board', el), { n: 40, x: 0.8, y: 0.4, delay: 800 });
     const line = (ms, n) => tween(ms, k => { const j = (k * n) % 1; m.jump = Math.sin(j * Math.PI) * 1.2; m.spinY = out(j) * 6.283; m.sq = 1 + Math.sin(j * Math.PI) * 0.2 - (j > 0.9 ? (j - 0.9) * 2 : 0); m.grow = 1 + (m.party ? 1 : Math.min(1, k * 4)) * 0.4; });
     P.forEach((q, k) => { if (k !== i) { const o = men[k]; o.free = false; const from = o.position.clone(), a = world.track.at(world.track.L - 4.2 - (k % 3) * 1.6), n = k % 2 ? 1.9 : -1.9; tween(1100, t => { o.position.set(from.x + (a.x - a.dz * n - from.x) * out(t), Math.max(0.05, from.y * (1 - t)) + Math.sin(t * Math.PI) * 3, from.z + (a.z + a.dx * n - from.z) * out(t)); }).then(() => { o.party = true; }); } });
     await line(calm() ? 200 : 4200, 5); if (dead) return; m.party = true; const loop = async () => { while (!dead) { await line(calm() ? 60000 : 1000, 1); } };
-    if (D) { closeDuel(used, true); loop(); return; }
+        const list = `<ol>${standings(G).sort((a, b) => (b.name === p.name && b.pos === p.pos) - (a.name === p.name && a.pos === p.pos)).map((q, k) => (O ? { ...q, place: k + 1 } : q)).map(q => `<li><i class="pos n${Math.min(4, q.place)}">${q.place}.º</i>${img(skin(q), 128)}<b>${esc(q.name)}</b><small>${q.ok} de ${q.asked} aciertos</small></li>`).join('')}</ol>`;
+    if (O) { setDock(`<div class="qcard fin"><h1>${p.me ? '¡Ganaste!' : `¡Gana ${esc(p.name)}!`}</h1>${list}<p class="got">Sumaste <b>+${O.over()}</b> puntos</p><div class="two"><button class="btn" data-do="again">Ver el reto</button><button class="btn soft" data-do="home">${icon('house')}Inicio</button></div></div>`, 'fin'); loop(); return; }
     const mine = P.find(q => q.me), log = asked.filter(a => a.me), pts = log.reduce((s, a) => s + (a.ok ? PRIZE : 0), 0) + (p.me ? WIN : 0), gain = onEnd({ points: Math.min(900, pts), correct: log.filter(a => a.ok).length, total: log.length, ms: Math.round(spent), log, done: false, won: p.me });
-    setDock(`<div class="qcard fin"><h1>¡Gana ${esc(p.name)}!</h1><ol>${standings(G).map(q => `<li><i class="pos n${Math.min(4, q.place)}">${q.place}.º</i>${img(skin(q), 128)}<b>${esc(q.name)}</b><small>${q.ok} de ${q.asked} aciertos</small></li>`).join('')}</ol><p class="got">${esc(mine.name)}, sumaste <b>+${gain}</b> puntos</p><div class="two"><button class="btn" data-do="again">${icon('arrow-counter-clockwise')}Otra partida</button><button class="btn soft" data-do="home">${icon('house')}Inicio</button></div></div>`, 'fin');
+    setDock(`<div class="qcard fin"><h1>¡Gana ${esc(p.name)}!</h1>${list}<p class="got">${esc(mine.name)}, sumaste <b>+${gain}</b> puntos</p><div class="two"><button class="btn" data-do="again">${icon('arrow-counter-clockwise')}Otra partida</button><button class="btn soft" data-do="home">${icon('house')}Inicio</button></div></div>`, 'fin');
     loop();
   }
 
@@ -224,6 +283,6 @@ export function playBoard({ el, game: G, onQuit, onEnd, onScore, again, home }) 
   document.addEventListener('keydown', key);
   men.forEach((m, i) => { m.position.copy(spot(i, m.at).v); }); board();
   raf = requestAnimationFrame(t => { prev = t; step(0.001); raf = requestAnimationFrame(frame); });
-  (async () => { setDock(`<div class="now"><p><b>${G.round > 1 || G.turn ? '¡Seguimos!' : D ? '¡Al tren!' : '¡Todos al tren!'}</b><small>${D ? `Tienes ${D.turns} turnos para llegar a la meta` : 'Gana quien llegue primero a la meta'}</small></p></div>`); await wait(calm() ? 300 : 2000); if (!dead) turn(); })();
+  (async () => { setDock(`<div class="now"><p><b>${G.round > 1 || G.turn || M?.n ? '¡Seguimos!' : '¡Todos al tren!'}</b><small>Gana quien llegue primero a la meta</small></p></div>`); await wait(calm() ? 300 : O && M.n ? 1200 : 2000); if (!dead) O ? online() : turn(); })();
   return () => { dead = true; clk?.end(); cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener('keydown', key); fx.dispose(); world.dispose(); men.forEach(m => { m.halo.geometry.dispose(); m.halo.material.dispose(); }); sun.shadow.map?.dispose(); gl.dispose(); };
 }

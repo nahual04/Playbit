@@ -18,11 +18,12 @@ function sqlite(file) {
   const q = sql => { if (!cache.has(sql)) cache.set(sql, db.prepare(sql)); return cache.get(sql); };
   db.exec('PRAGMA journal_mode = WAL');
   for (const sql of SCHEMA) db.exec(sql);
-  return { get: (sql, ...v) => q(sql).get(...v), all: (sql, ...v) => q(sql).all(...v), run: (sql, ...v) => q(sql).run(...v), init() {}, close: () => db.close() };
+  return { get: (sql, ...v) => q(sql).get(...v), all: (sql, ...v) => q(sql).all(...v), run: (sql, ...v) => q(sql).run(...v), 
+    tx: list => { db.exec('BEGIN'); try { for (const [sql, ...v] of list) q(sql).run(...v); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; } }, init() {}, close: () => db.close() };
 }
 
-export function createApp({ dbFile = ':memory:', rateLimit = 240 } = {}) {
-  const db = sqlite(dbFile), api = createApi({ rateLimit });
+export function createApp({ dbFile = ':memory:', rateLimit = 240, deliver } = {}) {
+  const db = sqlite(dbFile), api = createApi({ rateLimit, deliver });
 
   async function callApi(req, url) {
     let body;
@@ -30,7 +31,7 @@ export function createApp({ dbFile = ':memory:', rateLimit = 240 } = {}) {
       body = '';
       for await (const c of req.setEncoding('utf8')) { body += c; if (body.length > 65536) throw new Bad(413, 'Petición demasiado grande'); }
     }
-    return api(new Request(url, { method: req.method, headers: { authorization: req.headers.authorization || '' }, body }), db, req.socket.remoteAddress);
+    return api(new Request(url, { method: req.method, headers: { authorization: req.headers.authorization || '', cookie: req.headers.cookie || '' }, body }), db, req.socket.remoteAddress);
   }
 
   async function file(req, res, url) {
@@ -50,7 +51,7 @@ export function createApp({ dbFile = ':memory:', rateLimit = 240 } = {}) {
   const send = async (res, r) => { res.writeHead(r.status, Object.fromEntries(r.headers)); res.end(await r.text()); };
   const server = http.createServer(async (req, res) => {
     try {
-      const url = new URL(req.url, 'http://x');
+      const url = new URL(req.url, 'http://' + (req.headers.host || 'x'));
       if (url.pathname.startsWith('/api/')) await send(res, await callApi(req, url)); else await file(req, res, url);
     } catch (e) {
       if (!(e instanceof Bad)) console.error(e);
