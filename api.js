@@ -27,8 +27,7 @@ const GAMES = ['flags', 'trivia', 'math', 'sudoku', 'memory', 'count', 'shadow',
 const MAX_ROUND = 900; // techo de una ronda perfecta del nivel 10
 const MAX_ENDLESS = 1000; // Volantazo y Escuadrón no tienen fin: tope de una partida (MAX en road.js, MAX_AIR en squad.js)
 const MAX_MARK = 36000; // en los retos de Escuadrón la marca es el tiempo, en décimas de segundo
-const MAX_BOARD = 2500; // Sabelotodo: partida larga en nivel Genio, a 60 puntos por acierto
-const roundCap = g => (g === 'board' ? MAX_BOARD : g === 'drive' || g === 'air' ? MAX_ENDLESS : MAX_ROUND), markCap = g => (g === 'air' ? MAX_MARK : roundCap(g));
+const roundCap = g => (g === 'drive' || g === 'air' ? MAX_ENDLESS : MAX_ROUND), markCap = g => (g === 'air' ? MAX_MARK : roundCap(g));
 const MAX_BODY = 65536;
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 

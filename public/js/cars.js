@@ -141,7 +141,7 @@ export function block(kind) {
 
 /* ---------- tarjeta del inicio y medallas ---------- */
 register({
-  'coche:jugador': VEH.jugador, 'coche:sedan': VEH.sedan, 'coche:policia': VEH.policia, gasolina: THINGS.gasolina, barricada: THINGS.barricada,
+  'coche:jugador': VEH.jugador, 'coche:sedan': VEH.sedan, 'coche:policia': VEH.policia, 'coche:taxi': VEH.taxi, 'coche:bus': VEH.bus, gasolina: THINGS.gasolina, barricada: THINGS.barricada,
   aceite: () => at(THINGS.aceite(), [], [0.75, 0.3, 0]), bache: () => at(THINGS.bache(), [], [0.75, 0.3, 0]),
   'card-drive': () => group(at(group(mesh(chip(4.6, 0.3, 7.2, 0.1), '#5b5464', [0, -0.15, 0]), [-2, 0, 2].map(z => mesh(box(0.22, 0.05, 1.1), '#ffc53d', [0, 0.02, z])), at(VEH.jugador(), [1.15, 0, 1.2]), at(VEH.policia(), [-1.15, 0, -1.4]), at(THINGS.gasolina(), [1.2, 0, -2.4], [0, 0.4, 0], 0.9)), [], [0.75, -0.5, 0.1])),
 });

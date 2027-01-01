@@ -172,8 +172,10 @@ test('parejas: solo cuesta una oportunidad el fallo que se podía evitar', () =>
 });
 
 test('Sabelotodo: el tablero usa los 8 temas y las señales llevan a una pregunta', () => {
-  const track = B.makeTrack(); assert.equal(track.over.length, 3);
-  for (const [, n] of Object.values(B.LENGTHS)) {
+  assert.equal(B.makeTrack().over.length, 3); assert.equal(B.makeTrack('otro').L, B.makeTrack().L);
+  for (const [len, [, n]] of Object.entries(B.LENGTHS)) assert.ok(n && B.mapsFor(len).length === 3);
+  for (const [len, [, n]] of Object.entries(B.LENGTHS)) for (const map of B.mapsFor(len)) {
+    const track = B.makeTrack(map);
     const sq = B.makeSquares(n), at = B.places(track, n); assert.equal(sq.length, n + 2); assert.equal(at.length, n + 2);
     assert.equal(new Set(sq.filter(q => q.cat).map(q => q.cat)).size, 8);
     sq.forEach((q, i) => { if (q.n) assert.equal(sq[q.type === 'go' ? i + q.n : i - q.n].type, 'ask'); });

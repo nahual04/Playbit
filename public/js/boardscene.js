@@ -50,19 +50,40 @@ export function makeToken(key, i) {
 /* ---------- tablero ---------- */
 const HW = 21, HH = 14.5; // medio ancho y medio fondo
 export const HALF = [HW + 0.8, HH + 0.8];
-function ground() {
+/** Cada mapa: color del suelo, del fondo y del marco, dibujo del suelo, monumentos [modelo, tamaño, x, z, separación extra] y adornos sueltos. En «mundo» el paisaje está puesto a mano. */
+export const LANDS = {
+  mundo: { base: '#86cf62', sky: '#57b6e8', frame: ['#9a5b32', '#7a4526'], tones: ['#93d86d', '#7ac658'], paint: ({ blob }) => {
+  blob(-16, -13, 13.6, 5.6, '#f3dc9a', 22); blob(-16, -13.6, 12.8, 5.2, '#66cdf0', 22); blob(-16.4, -14.4, 11.4, 4.6, '#3aa9e4', 22); // mar
+    blob(-10.6, 1.4, 4.4, 4, '#f0cf86', 18); blob(-10.4, 1.6, 3.4, 3, '#f7dc9c', 18); // desierto
+    blob(18.2, -2.6, 4.2, 5, '#e9f4fb', 18); blob(18.4, -2.6, 3.2, 3.9, '#ffffff', 18); // nieve
+    blob(8.2, 2.3, 2.1, 1.3, '#66cdf0', 16); blob(8.2, 2.3, 1.6, 0.95, '#3aa9e4', 16); // lago
+    blob(18.4, 11.6, 4.6, 4.2, '#c9c4d6', 14); // plaza
+  } },
+  playa: { base: '#3aa9e4', sky: '#8fdcf2', frame: ['#e9c98b', '#c99f5d'], tones: ['#45b2ea', '#329fdb'], paint: ({ blob, along }) => { along(10.6, '#66cdf0'); along(8.4, '#f0cf86'); along(7, '#f9e3a8'); blob(-4, -10.9, 2.4, 1.4, '#f9e3a8'); },
+    sights: [['faro', 4, 19, 12.4], ['carabela', 4.2, 17.4, -2, 1.4], ['barco', 3.4, -18.4, 3.6, 1.4], ['castillo', 2.8, 4, 2.9], ['barco', 2.6, 2, -9.4, 1.4], ['olas', 2.6, -1, -11.6, 1.2], ['helado', 2.2, -9.6, 4.6]], bits: ['palma', 'palma', 'sombrilla', 'roca'], count: 26, max: 3.5 },
+  desierto: { base: '#f2d08a', sky: '#ffc27a', frame: ['#a8623a', '#7d4427'], tones: ['#f7dc9f', '#e9bf70'], paint: ({ blob }) => { blob(-10.4, 4, 3.1, 2.5, '#8fcf6a', 18); blob(-10.4, 4, 2, 1.5, '#3aa9e4', 18); blob(17, 5, 4.6, 3, '#e3b261', 18); blob(1, -11, 6, 2.4, '#e3b261', 18); },
+    sights: [['piramide', 5.4, 0, -8.6], ['templo', 4, 18, 4.6], ['piramide', 4.2, -1, 7.2], ['dunas', 3, -16.6, -4.2], ['globo', 3.4, 10.6, -5.6], ['avatar:cactus', 2.4, 10, 5.8]], bits: ['cactus', 'cactus', 'rocaroja'], count: 30 },
+  nieve: { base: '#eaf4fb', sky: '#a9d4f5', frame: ['#6b7f9c', '#4c5e79'], tones: ['#ffffff', '#d9e9f5'], paint: ({ blob }) => { blob(10.6, -1.6, 3.2, 4.2, '#bfe0f4', 18); blob(10.6, -1.6, 2.4, 3.3, '#8fcdf0', 18); },
+    sights: [['pico', 6, -17, -8.6], ['pico', 4.4, 19, -10], ['castillo', 4, -17.4, 8.6], ['avatar:pingu', 2.3, 10.4, -3.4], ['avatar:pingu', 1.9, 12, 0.4], ['pico', 4.2, -0.2, -11], ['muneco', 2.4, 0.4, 4.4]], bits: ['pinonevado', 'pinonevado', 'pinonevado', 'hielo'], count: 42 },
+  ciudad: { base: '#b4bcc9', sky: '#8ec5f0', frame: ['#4a5570', '#333c52'], tones: ['#bcc4d0', '#adb5c3'], paint: ({ blob, street }) => { blob(9, -1, 3, 3.6, '#86cf62', 16); blob(-11, 5, 3.4, 2.6, '#86cf62', 16); blob(-2, -5, 3, 2.8, '#86cf62', 16); for (const w of LANDS.ciudad.ways) street(w); }, ways: [[[-21, -4], [-9.6, -4]], [[-12.4, -14.5], [-12.4, -2]], [[17.6, -5], [17.6, 7]], [[-21, 13], [21, 13]]],
+    sights: [['catedral', 4.4, -2, -5], ['coche:taxi', 1.9, 6, 13, -9], ['coche:bus', 2.6, -3, 13, -9], ['coche:policia', 1.9, -16, -4, -9], ['coche:sedan', 1.9, 17.6, 2, -9], ['molino', 2.6, -11, 5], ['edificio:3', 5, -17, -9.4], ['edificio:1', 5.4, 18.6, -3], ['edificio:2', 4.6, -8.4, -12], ['edificio:0', 4.4, 6.8, -10.6], ['edificio:4', 4, 18.4, 5.6]], bits: ['edificio', 'arbol', 'arbol', 'farola'], count: 34 },
+  espacio: { base: '#7a74a8', sky: '#1a1842', frame: ['#39357a', '#262354'], tones: ['#847eb2', '#6f699c'], paint: ({ blob, r }) => { for (let i = 0; i < 26; i++) { const x = r() * 40 - 20, z = r() * 27 - 13.5, s = 0.5 + r() * 1.3; blob(x, z, s, s * 0.8, '#8f89bd', 12); blob(x + 0.1, z + 0.08, s * 0.75, s * 0.58, '#5d5789', 12); } },
+    sights: [['rocket', 4.8, -18.6, 5], ['sistema', 3.4, 18.8, -11], ['planetaRojo', 2.8, 19, 10.4], ['avatar:astro', 2.3, 7.4, 1.6], ['telescopio', 2.5, -12.6, 0.6], ['avatar:robot', 2.2, -18.6, -11], ['luna', 2.4, 0, -2.4], ['estacionluna', 3, 2, 13]], bits: ['roca', 'cristal', 'cristal', 'antena'], count: 34 },
+  selva: { base: '#4f9f45', sky: '#7fd3b4', frame: ['#6b4a2a', '#4d341c'], tones: ['#5aac4d', '#45923d'], paint: ({ blob, river }) => { river(LANDS.selva.ways[0]); blob(-10, 0.6, 3, 2.2, '#8a7a55', 16); }, ways: [[[21, 1.2], [14, 0.6], [8, 1.6], [3, -0.4], [-3, 1.6], [-3, 7], [-9, 7.4], [-21, 7.6]]],
+    sights: [['volcan', 5, 3.4, -6.6], ['escalonada', 4, -10.6, 0.4], ['avatar:dino', 2.6, 10.6, 7.6], ['torii', 2.4, -18.8, -6.6], ['panda', 2.2, 18.8, 0.6], ['rana', 2, -2.2, 5.6], ['avatar:dragon', 2.4, 8, -6.2]], bits: ['palma', 'palma', 'selvatico', 'selvatico', 'helecho'], count: 52 },
+};
+function ground(L, track) {
   const c = document.createElement('canvas'); c.width = 1536; c.height = 1060; const x = c.getContext('2d'), k = c.width / (HW * 2), r = rng('suelo');
   const blob = (px, pz, a, b, col, n = 14) => { x.fillStyle = col; x.beginPath(); for (let i = 0; i <= n; i++) { const t = (i / n) * Math.PI * 2, w = 1 + Math.sin(i * 2.4 + px) * 0.07, X = (px + HW + Math.cos(t) * a * w) * k, Y = (pz + HH + Math.sin(t) * b * w) * k; i ? x.lineTo(X, Y) : x.moveTo(X, Y); } x.fill(); };
-  x.fillStyle = '#86cf62'; x.fillRect(0, 0, c.width, c.height);
-  for (let i = 0; i < 46; i++) blob(r() * 42 - 21, r() * 29 - 14.5, 1 + r() * 2.4, 0.7 + r() * 1.4, i % 2 ? '#93d86d' : '#7ac658');
-  blob(-16, -13, 13.6, 5.6, '#f3dc9a', 22); blob(-16, -13.6, 12.8, 5.2, '#66cdf0', 22); blob(-16.4, -14.4, 11.4, 4.6, '#3aa9e4', 22); // mar
-  blob(-10.6, 1.4, 4.4, 4, '#f0cf86', 18); blob(-10.4, 1.6, 3.4, 3, '#f7dc9c', 18); // desierto
-  blob(18.2, -2.6, 4.2, 5, '#e9f4fb', 18); blob(18.4, -2.6, 3.2, 3.9, '#ffffff', 18); // nieve
-  blob(8.2, 2.3, 2.1, 1.3, '#66cdf0', 16); blob(8.2, 2.3, 1.6, 0.95, '#3aa9e4', 16); // lago
-  blob(18.4, 11.6, 4.6, 4.2, '#c9c4d6', 14); // plaza
+  x.fillStyle = L.base; x.fillRect(0, 0, c.width, c.height);
+  for (let i = 0; i < 46; i++) blob(r() * 42 - 21, r() * 29 - 14.5, 1 + r() * 2.4, 0.7 + r() * 1.4, L.tones[i % 2 ? 0 : 1]);
+  const line = (pts, w, col, dash = []) => { x.strokeStyle = col; x.lineWidth = w * k; x.lineCap = dash.length ? 'butt' : 'round'; x.lineJoin = 'round'; x.setLineDash(dash.map(v => v * k)); x.beginPath(); pts.forEach(([a, b], i) => x[i ? 'lineTo' : 'moveTo']((a + HW) * k, (b + HH) * k)); x.stroke(); x.setLineDash([]); };
+  const bend = pts => { const o = [pts[0]]; for (let i = 1; i < pts.length - 1; i++) for (let j = 0; j <= 10; j++) { const t = j / 10, [a, b, c] = [pts[i - 1], pts[i], pts[i + 1]], m = n => ((a[n] + b[n]) / 2) * (1 - t) ** 2 + 2 * b[n] * t * (1 - t) + ((b[n] + c[n]) / 2) * t * t; o.push([m(0), m(1)]); } return [...o, pts[pts.length - 1]]; };
+  L.paint({ blob, r, along: (w, col) => line([-6, ...Array.from({ length: 160 }, (_, i) => (track.L * i) / 159), track.L + 7].map(s => { const a = track.at(s), e = s < 0 ? s : Math.max(0, s - track.L); return [a.x + a.dx * e, a.z + a.dz * e]; }), w, col),
+    street: p => { line(p, 2.3, '#e8ebf0'); line(p, 1.9, '#565f73'); line(p, 0.12, '#ffd35c', [0.8, 0.6]); }, river: p => { const q = bend(p); line(q, 2.6, '#8a7a55'); line(q, 2, '#3aa9e4'); line(q, 0.9, '#66cdf0'); } });
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8;
   const top = new T.Mesh(new T.PlaneGeometry(HW * 2, HH * 2), new T.MeshStandardMaterial({ map: t, roughness: 0.95 })); top.rotation.x = -R; top.receiveShadow = true;
-  const wood = spawn('expreso:marco', () => group([-1, 1].map(s => [mesh(chip(HW * 2 + 1.6, 1.3, 0.8, 0.12), '#9a5b32', [0, -0.35, s * (HH + 0.4)]), mesh(chip(0.8, 1.3, HH * 2, 0.12), '#9a5b32', [s * (HW + 0.4), -0.35, 0])]), mesh(box(HW * 2, 0.5, HH * 2), '#7a4526', [0, -0.55, 0])));
+  const wood = spawn('expreso:marco' + L.frame[0], () => group([-1, 1].map(s => [mesh(chip(HW * 2 + 1.6, 1.3, 0.8, 0.12), L.frame[0], [0, -0.35, s * (HH + 0.4)]), mesh(chip(0.8, 1.3, HH * 2, 0.12), L.frame[0], [s * (HW + 0.4), -0.35, 0])]), mesh(box(HW * 2, 0.5, HH * 2), L.frame[1], [0, -0.55, 0])));
   return group(top, wood);
 }
 // Paisaje: [modelo, x, z, tamaño]. Los que se repiten o molestarían a la vía van fuera de ella.
@@ -72,6 +93,43 @@ const PALMS = [[-13, 0.4], [-8.2, 2.6], [-12.6, 3], [-7, -10.6], [-6, -12.4]];
 /** Coloca un modelo apoyado en el suelo, con el tamaño pedido. */
 function stand(o, size) { const b = new T.Box3().setFromObject(o), s = b.getSize(new T.Vector3()), c = b.getCenter(new T.Vector3()), k = size / Math.max(s.x, s.y, s.z), w = new T.Group(); o.position.set(-c.x * k, -b.min.y * k, -c.z * k); o.scale.multiplyScalar(k); w.add(o); return w; }
 
+/* piezas de los demás mapas */
+const WALLS = ['#f26b5b', '#ffc65c', '#5aa9f0', '#8d7be8', '#4cc3a5'];
+const block = i => { const h = [2.2, 3.1, 2.6, 3.6, 1.9][i % 5], w = WALLS[i % 5]; return group(mesh(chip(1.5, h, 1.5, 0.06), w, [0, h / 2, 0]), mesh(chip(1.66, 0.18, 1.66, 0.05), '#f4f6fa', [0, h, 0]), Array.from({ length: Math.floor(h / 0.62) - 1 }, (_, k) => [[1.54, 0.26, 1.1], [1.1, 0.26, 1.54]].map(s => mesh(box(...s), '#d8f0ff', [0, 0.75 + k * 0.62, 0]))), i % 2 ? mesh(box(0.5, 0.35, 0.5), '#8b95a8', [0.3, h + 0.25, -0.2]) : mesh(cyl(0.3, 0.3, 0.4, 8), '#8b95a8', [-0.3, h + 0.28, 0.2])); };
+const snowPine = () => group(mesh(cyl(0.12, 0.16, 0.5, 6), '#8a5a35', [0, 0.25, 0]), [[0.66, 0.9, 0.85], [0.52, 0.8, 1.35], [0.36, 0.7, 1.8]].map(([r, h, y]) => [mesh(cone(r, h, 7), '#2f7f5c', [0, y, 0]), mesh(cone(r * 0.72, h * 0.62, 7), '#ffffff', [0, y + h * 0.22, 0])]));
+const BITS = {
+  palma: palm, arbol: i => tree(i * 3), helecho: () => group(Array.from({ length: 7 }, (_, i) => mesh(slab([[0, 0], [0.4, 0.4], [0.85, 0.3], [0.45, 0.2]], 0.14, 0.02), i % 2 ? '#7bd15a' : '#3fa548', [0, 0.02, 0], [0, i * 0.9, 0]))),
+  selvatico: i => group(mesh(cyl(0.14, 0.24, 1.3, 6), '#7a5230', [0, 0.65, 0]), mesh(ball(0.85, 1), i % 2 ? '#2f8a3c' : '#3c9c3f', [0, 1.7, 0], [], [1.1, 0.7, 1.1]), mesh(ball(0.55, 1), '#58b94c', [0.45, 2.05, 0.2], [], [1, 0.7, 1])),
+  sombrilla: i => group(mesh(cyl(0.04, 0.04, 1.3, 6), '#ffffff', [0, 0.65, 0]), mesh(cone(0.85, 0.42, 8), ['#ff5a5f', '#2f7cf6', '#ffc02e'][i % 3], [0, 1.4, 0]), mesh(chip(0.5, 0.06, 1.1, 0.02), '#ffffff', [0.7, 0.08, 0])),
+  roca: i => group(mesh(ball(0.5, 0), '#9aa3b2', [0, 0.25, 0], [i, i, 0], [1.1, 0.8, 1]), mesh(ball(0.28, 0), '#b4bcc9', [0.5, 0.14, 0.2], [0, i, 0])), rocaroja: i => group(mesh(ball(0.6, 0), '#c8753f', [0, 0.35, 0], [i, i, 0], [1, 1.2, 1]), mesh(ball(0.34, 0), '#dd9055', [0.55, 0.16, 0.2], [0, i, 0])),
+  cactus: i => group(mesh(cyl(0.2, 0.22, 1.5, 8), '#3f9f57', [0, 0.75, 0]), mesh(ball(0.2, 1), '#3f9f57', [0, 1.5, 0]), [-1, 1].map(s => { const y = s * (i % 2 ? 1 : -1) > 0 ? 0.7 : 0.95; return [mesh(cyl(0.11, 0.11, 0.42, 6), '#4fb467', [s * 0.32, y, 0], [0, 0, R]), mesh(cyl(0.12, 0.12, 0.5, 6), '#4fb467', [s * 0.5, y + 0.22, 0])]; }), i % 3 ? [] : mesh(ball(0.13, 1), '#ff6fa0', [0, 1.72, 0])),
+  pinonevado: snowPine, hielo: i => group([[0, 0.9, 0], [0.4, 0.55, 0.15], [-0.35, 0.6, -0.1]].map(([x, h, z]) => mesh(cone(0.28, h, 5), '#9fdcf7', [x, h / 2, z], [0, i, 0]))),
+  edificio: block, farola: () => group(mesh(cyl(0.05, 0.07, 1.8, 6), '#2b3040', [0, 0.9, 0]), mesh(ball(0.2, 1), '#fff3b8', [0, 1.9, 0])),
+  cristal: i => group([[0, 1.1, 0, 0], [0.32, 0.7, 0.1, -0.35], [-0.3, 0.8, -0.08, 0.3]].map(([x, h, z, a]) => mesh(cone(0.2, h, 5), ['#ff8ad8', '#6fe3ff', '#b6ff8a'][i % 3], [x, h / 2, z], [0, 0, a]))), antena: () => group(mesh(cyl(0.06, 0.1, 1.1, 6), '#dfe5ef', [0, 0.55, 0]), mesh(cone(0.55, 0.35, 10), '#ffffff', [0, 1.3, 0], [2.5, 0, 0]), mesh(ball(0.1, 1), '#ff5a5f', [0, 1.5, 0.25])),
+};
+const OWN = {
+  pico: () => group([[0, 0, 1.5, 3, 0], [1.25, 0.3, 1, 1.9, 1], [-1.15, 0.5, 0.95, 1.6, 2]].map(([x, z, w, h, a]) => [mesh(cone(w, h, 6), a ? '#7d8ca6' : '#6b7a95', [x, h / 2, z], [0, a, 0]), mesh(cone(w * 0.48, h * 0.48, 6), '#ffffff', [x, h * 0.775, z], [0, a, 0])])),
+  volcan: () => group(mesh(cyl(0.75, 2.5, 2.6, 9), '#6e4b3a', [0, 1.3, 0]), mesh(cyl(0.6, 0.6, 0.12, 9), '#ff7a1f', [0, 2.6, 0]), [0.4, 2.6, 4.4].map((a, i) => mesh(slab([[0.6, 2.62], [0.82, 2.62], [1.6 + i * 0.12, 1.25 - i * 0.2], [1.3, 1.4 - i * 0.2]], 0.36, 0.03), '#ff5a1f', [0, 0, 0], [0, a, 0])), [[0, 3.2, 0, 0.45], [0.4, 3.75, 0.1, 0.38], [0.1, 4.2, 0, 0.28]].map(([x, y, z, r]) => mesh(ball(r, 1), '#d9d3cf', [x, y, z]))),
+  muneco: () => group(mesh(ball(0.55, 1), '#ffffff', [0, 0.5, 0]), mesh(ball(0.42, 1), '#ffffff', [0, 1.25, 0]), mesh(ball(0.3, 1), '#ffffff', [0, 1.8, 0]), mesh(cone(0.07, 0.4, 6), '#ff8a1f', [0, 1.8, 0.42], [R, 0, 0]), [-1, 1].map(s => [mesh(ball(0.045, 1), '#1b2745', [s * 0.11, 1.9, 0.27]), mesh(cyl(0.03, 0.03, 0.7, 5), '#7a4a2a', [s * 0.62, 1.4, 0], [0, 0, -s * 1])]), mesh(cyl(0.3, 0.3, 0.12, 10), '#e6402f', [0, 1.55, 0]), mesh(cyl(0.34, 0.34, 0.05, 10), '#1b2745', [0, 2.05, 0]), mesh(cyl(0.22, 0.22, 0.36, 10), '#1b2745', [0, 2.23, 0])),
+  estacionluna: () => group(mesh(ball(1, 2), '#f4f6fa', [0, 0.1, 0]), mesh(ball(0.62, 2), '#dfe5ef', [1.35, 0.05, 0.1]), mesh(ball(0.5, 2), '#dfe5ef', [-1.25, 0.05, 0.1]), mesh(cyl(1.05, 1.05, 0.12, 16), '#ff7a3d', [0, 0.12, 0]), [-0.4, 0, 0.4].map(x => mesh(ball(0.13, 1), '#6fe3ff', [x, 0.5, 0.82])), mesh(cyl(0.03, 0.03, 0.8, 5), '#9aa3b2', [0, 1.4, 0]), mesh(ball(0.09, 1), '#ff5a5f', [0, 1.8, 0])),
+};
+const model = k => (OWN[k] ? OWN[k]() : k.startsWith('edificio:') ? block(+k.slice(9)) : build(k));
+/** Reparte monumentos y adornos sin tocar la vía ni, si se puede, taparla desde las dos vistas (de frente y de lado). */
+function scatter(track, L, put) {
+  const Q = 0.5, w = Math.round((HW * 2) / Q) + 1, h = Math.round((HH * 2) / Q) + 1, near = new Float32Array(w * h).fill(99), pts = [], taken = [], r = rng('paisaje' + L.base);
+  for (let s = -6; s <= track.L + 6.6; s += 0.7) { const a = track.at(s), e = s < 0 ? s : Math.max(0, s - track.L); pts.push([a.x + a.dx * e, a.z + a.dz * e]); }
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { let m = 999; const x = i * Q - HW, z = j * Q - HH; for (const [a, b] of pts) m = Math.min(m, (a - x) ** 2 + (b - z) ** 2); near[j * w + i] = Math.sqrt(m); }
+  const gap = (x, z) => { const i = Math.round((x + HW) / Q), j = Math.round((z + HH) / Q); return i < 0 || j < 0 || i >= w || j >= h ? 99 : near[j * w + i]; }, clear = (x, z, rad) => taken.every(t => Math.hypot(t[0] - x, t[1] - z) > t[2] + rad);
+  const spot = (X, Z, rad, tall, extra) => { // el hueco más cercano al sitio pedido
+    let best = null, cost = 1e9;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const x = i * Q - HW, z = j * Q - HH, d = Math.hypot(x - X, z - Z); if (d >= cost || near[j * w + i] < rad + 1.55 + extra || Math.abs(x) > HW - rad || Math.abs(z) > HH - rad || !clear(x, z, rad)) continue; let c = d; for (let t = 1; t < tall * 0.7; t += 0.7) { if (gap(x, z - t) < 1.3) c += 2; if (gap(x + t, z) < 1.3) c += 2; } if (c < cost) { cost = c; best = [x, z]; } }
+    if (best) taken.push([...best, rad]); return best;
+  };
+  put(spot); const bits = [], ways = (L.ways || []).flatMap(w => w.slice(1).flatMap(([x, z], i) => { const [a, b] = w[i], n = Math.ceil(Math.hypot(x - a, z - b)); return Array.from({ length: n + 1 }, (_, k) => [a + ((x - a) * k) / n, b + ((z - b) * k) / n]); })); // calles y río, libres de adornos
+  for (let k = 0; k < 1500 && bits.length < L.count; k++) { const x = r() * (HW * 2 - 1.6) - HW + 0.8, z = r() * (HH * 2 - 1.6) - HH + 0.8, kind = L.bits[bits.length % L.bits.length], rad = kind === 'edificio' ? 1.15 : 0.7, g = gap(x, z); if (g < rad + 1.85 || g > (L.max || 99) || !clear(x, z, rad) || ways.some(([a, b]) => Math.hypot(a - x, b - z) < rad + 0.95) || (kind === 'edificio' && [1.8, 2.8, 3.6].some(t => gap(x, z - t) < 1.5 || gap(x + t, z) < 1.5))) continue; taken.push([x, z, rad * 0.9]); bits.push([kind, x, z]); }
+  return bits;
+}
+
 function strips() { // une piezas de colores en una sola malla
   const pos = [], col = [], c = new T.Color();
   const tri = (a, b, d, color) => { c.set(color); for (const p of [a, b, d]) { pos.push(...p); col.push(c.r, c.g, c.b); } }, quad = (a, b, d, e, color) => { tri(a, b, d, color); tri(a, d, e, color); };
@@ -79,9 +137,9 @@ function strips() { // une piezas de colores en una sola malla
 }
 
 /** Monta el tablero. face(yaw) orienta hacia la cámara todo lo que se lee o se mira de frente. */
-export function makeScene(squares) {
-  const n = squares.length - 2, track = makeTrack(), spots = places(track, n), all = new T.Group(), turn = [], owned = [];
-  all.add(ground());
+export function makeScene(squares, map) {
+  if (!LANDS[map]) map = 'mundo'; const L = LANDS[map], n = squares.length - 2, track = makeTrack(map), spots = places(track, n), all = new T.Group(), turn = [], owned = [];
+  all.add(ground(L, track));
   /* vía */
   const S = strips(), P = (s, off, y) => { const a = track.at(s), extra = s < 0 ? s : s > track.L ? s - track.L : 0; return [a.x + a.dx * extra - a.dz * off, a.y + y, a.z + a.dz * extra + a.dx * off]; };
   const ribbon = (a, b, l, r, y, thick, color, step = 0.6) => { // cinta que sigue la vía entre a y b
@@ -120,10 +178,19 @@ export function makeScene(squares) {
   const loco = spawn('expreso:vapor', steam), fast = spawn('expreso:bala', bullet), ribbonArch = spawn('expreso:arco', arch), house = spawn('expreso:estacion', station), air = spawn('expreso:globo', balloon);
   const put = (o, s, off = 0, y = 0) => { const p = P(s, off, y), a = track.at(s); o.position.set(...p); o.rotation.y = -Math.atan2(a.dz, a.dx); all.add(o); return o; };
   put(loco, -3.7, 0, 0.3); put(fast, track.L + 4.6, 0, 0.25); put(ribbonArch, track.L + 1.7, 0, 0.1);
-  house.position.set(-17.6, 0, 12.9); all.add(house); turn.push(house); air.position.set(-10.6, 5, -11); all.add(air);
-  for (const [k, X, Z1, size] of SIGHTS) { const o = stand(spawn('expreso:' + k, () => build(k)), size); o.position.set(X, 0, Z1); all.add(o); turn.push(o); }
-  const forest = spawn('expreso:bosque', () => group(WOODS.map(([X, Z1], i) => at(tree(i), [X, 0, Z1], [0, i, 0], 0.85 + (i % 4) * 0.13)), PALMS.map(([X, Z1], i) => at(palm(), [X, 0, Z1], [0, i * 2, 0], 1)))); all.add(forest);
-  const puffs = [[-19, 5, -14.4, 0]].map(([X, Y, Z1, i]) => { const c = cloud(i); c.children.forEach(m => { m.castShadow = false; }); c.scale.setScalar(0.42); c.position.set(X, Y, Z1); all.add(c); return c; });
+  if (map === 'mundo') {
+    house.position.set(-17.6, 0, 12.9); all.add(house); turn.push(house); air.position.set(-10.6, 5, -11); all.add(air);
+    for (const [k, X, Z1, size] of SIGHTS) { const o = stand(spawn('expreso:' + k, () => build(k)), size); o.position.set(X, 0, Z1); all.add(o); turn.push(o); }
+    const forest = spawn('expreso:bosque', () => group(WOODS.map(([X, Z1], i) => at(tree(i), [X, 0, Z1], [0, i, 0], 0.85 + (i % 4) * 0.13)), PALMS.map(([X, Z1], i) => at(palm(), [X, 0, Z1], [0, i * 2, 0], 1)))); all.add(forest);
+  } else {
+    const bits = scatter(track, L, spot => {
+      const p = track.at(0), q = spot(p.x, p.z, 1.9, 4.2, 0.1); if (q) { house.position.set(q[0], 0, q[1]); all.add(house); turn.push(house); }
+      for (const [k, size, X, Z1, extra = 0] of L.sights) { const car = k.startsWith('coche:'), o = stand(spawn('expreso:' + k, () => model(k)), size), b = new T.Box3().setFromObject(o).getSize(new T.Vector3()), rad = Math.max(b.x, b.z) / 2, c = extra < -5 ? [X, Z1] : spot(X, Z1, rad, b.y, extra); if (!c) continue; o.position.set(c[0], 0, c[1]); all.add(o); if (car) o.rotation.y = Math.abs(X) > 17 ? 0 : R; else turn.push(o); }
+    });
+    all.add(spawn('expreso:adornos' + map, () => group(bits.map(([k, X, Z1], i) => at(BITS[k](i), [X, 0, Z1], [0, k === 'edificio' ? 0 : i * 1.7, 0], k === 'edificio' ? 1 : 0.85 + (i % 4) * 0.13)))));
+    if (map === 'playa' || map === 'nieve') { air.position.set(-10.6, 5.5, -12); all.add(air); }
+  }
+  const puffs = (['mundo', 'playa', 'nieve'].includes(map) ? [[-19, 5, -14.4, 0]] : []).map(([X, Y, Z1, i]) => { const c = cloud(i); c.children.forEach(m => { m.castShadow = false; }); c.scale.setScalar(0.42); c.position.set(X, Y, Z1); all.add(c); return c; });
   return {
     all, track, spots, mid, loco, fast, n, art,
     face(yaw) { drawArt(yaw); turn.forEach(o => { o.rotation.y = yaw; }); signs.forEach(({ o, p }) => { const s = p.dx * Math.cos(yaw) - p.dz * Math.sin(yaw) > 0 ? -1 : 1; o.position.set(p.x - p.dz * s * 1.9, 0, p.z + p.dx * s * 1.9); o.scale.setScalar(p.y > 0.6 ? 1.25 : 1); o.rotation.y = yaw; }); },

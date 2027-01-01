@@ -2,8 +2,8 @@
 import * as T from '../vendor/three-2.js';
 import { guard, rest } from './stage.js';
 import { rng, levelOf, newSeed } from './core.js';
-import { THEMES, themesOf, LENGTHS, LEVELS, MAX_PLAYERS, PRIZE, WIN, makeSquares, makeGame, move, close, standings, question, botHits, skin, tints } from './board.js';
-import { makeScene, makeDie, makeToken, FACE, COLORS, HALF } from './boardscene.js';
+import { THEMES, MAPS, mapsFor, makeTrack, themesOf, LENGTHS, LEVELS, MAX_PLAYERS, PRIZE, WIN, makeSquares, makeGame, move, close, standings, question, botHits, skin, tints } from './board.js';
+import { LANDS, makeScene, makeDie, makeToken, FACE, COLORS, HALF } from './boardscene.js';
 import { makeSparks, rand } from './sparks.js';
 import { loadFlag } from './play.js';
 import { state, seenIn, markSeen } from './store.js';
@@ -17,9 +17,13 @@ const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(table)); } c
 const NAMES = ['Robi', 'Tuerca', 'Chispa', 'Pixel', 'Bitia'];
 const open = () => AVATARS.filter(a => a.level <= levelOf(state.points)).map(a => a.id);
 
+/** Dibujo pequeño del recorrido de un mapa. */
+const sketches = {}, sketch = k => (sketches[k] ||= (() => { const t = makeTrack(k), p = Array.from({ length: 90 }, (_, i) => { const a = t.at((t.L * i) / 89); return `${a.x.toFixed(1)},${a.z.toFixed(1)}`; }), [ax, ay] = p[0].split(','), [bx, by] = p[89].split(','); return `<svg viewBox="-21 -14.5 42 29" aria-hidden="true"><rect x="-21" y="-14.5" width="42" height="29" fill="${LANDS[k].base}"/><polyline points="${p.join(' ')}" fill="none" stroke="#1b2745" stroke-width="3.4" stroke-linejoin="round"/><polyline points="${p.join(' ')}" fill="none" stroke="#fff8e6" stroke-width="2" stroke-linejoin="round"/><circle cx="${ax}" cy="${ay}" r="2.3" fill="#17914d" stroke="#fff" stroke-width=".7"/><circle cx="${bx}" cy="${by}" r="2.3" fill="#ffb514" stroke="#1b2745" stroke-width=".7"/></svg>`; })());
+
 /** Portada: quién juega, con qué avatar y dificultad, y cuánto dura. */
 export function lobby(el, { back, play }) {
-  const list = (table.players ||= [{ me: true, level: 1 }, { name: 'Robi', avatar: 'robot', bot: true, level: 1 }]); table.length = LENGTHS[table.length] ? table.length : 'corta'; table.cats = themesOf(table.cats);
+  const list = (table.players ||= [{ me: true, level: 1 }, { name: 'Robi', avatar: 'robot', bot: true, level: 1 }]); table.length = LENGTHS[table.length] ? table.length : 'corta'; table.cats = themesOf(table.cats); table.maps ||= {};
+  const mapOf = () => { const l = mapsFor(table.length), m = table.maps[table.length]; return l.includes(m) ? m : l[0]; };
   const me = list.find(p => p.me); me.name = state.name; me.avatar = state.avatar;
   const save = table.save, draw = () => {
     const t = tints(list.map(p => p.avatar)); keep();
@@ -30,6 +34,7 @@ export function lobby(el, { back, play }) {
         <button class="lvp" data-do="level" data-v="${i}" aria-label="Preguntas: ${LEVELS[p.level - 1]}. Cambiar">${LEVELS[p.level - 1]}${icon('caret-right')}</button>${p.me ? '' : `<button class="round" data-do="drop" data-v="${i}" aria-label="Quitar a ${esc(p.name)}" ${list.length < 3 ? 'disabled' : ''}>${icon('x')}</button>`}</li>`).join('')}</ul>
       ${list.length < MAX_PLAYERS ? `<div class="add"><button data-do="add">${icon('user-plus')}Jugador</button><button data-do="bot">${icon('robot')}Robot</button></div>` : ''}
       <h2>Duración</h2><div class="seg" role="group" aria-label="Duración">${Object.entries(LENGTHS).map(([k, [n, c]]) => `<button data-do="len" data-v="${k}" aria-pressed="${k === table.length}"><b>${n}</b><small>${c} casillas</small></button>`).join('')}</div>
+      <h2>Mapa</h2><div class="maps" role="group" aria-label="Mapa">${mapsFor(table.length).map(k => `<button data-do="map" data-v="${k}" aria-pressed="${k === mapOf()}">${sketch(k)}<b>${MAPS[k][0]}</b></button>`).join('')}</div>
       <div class="pickh"><h2>Temas</h2>${table.cats.length < 8 ? '<button data-do="all">Activar todos</button>' : '<small>Toca uno para quitarlo</small>'}</div><div class="cats" role="group" aria-label="Temas">${Object.entries(THEMES).map(([k, [n, i, c]]) => `<button data-do="cat" data-v="${k}" aria-pressed="${table.cats.includes(k)}"><i style="--k:${c}">${icon(i)}${table.cats.includes(k) ? `<u>${icon('check')}</u>` : ''}</i>${n}</button>`).join('')}</div>
       <button class="btn wide" data-do="play">${icon('dice-five')}Empezar</button></section>`, acts);
     $$('.crew input', el).forEach(f => { f.oninput = () => { list[+f.dataset.i].name = f.value.replace(/\s+/g, ' ').trimStart(); keep(); }; f.onkeydown = e => { if (e.key === 'Enter') f.blur(); }; });
@@ -39,11 +44,11 @@ export function lobby(el, { back, play }) {
   const levels = (start, from) => {
     const t = tints(list.map(p => p.avatar)), on = new Set(start), nm = (p, i) => esc(p.name.trim() || `Jugador ${i + 1}`);
     const html = () => {
-      const all = on.size === list.length, now = [...new Set([...on].map(i => list[i].level))], mine = [...on].some(i => list[i].me);
-      const row = (a, b) => LEVELS.slice(a, b).map((n, i) => `<button data-do="lv" data-v="${a + i + 1}" aria-pressed="${now.length === 1 && now[0] === a + i + 1}"><b>${n}</b>${mine ? `<small>+${PRIZE[a + i + 1]} por acierto</small>` : ''}</button>`).join('');
+      const all = on.size === list.length, now = [...new Set([...on].map(i => list[i].level))];
+      const row = (a, b) => LEVELS.slice(a, b).map((n, i) => `<button data-do="lv" data-v="${a + i + 1}" aria-pressed="${now.length === 1 && now[0] === a + i + 1}"><b>${n}</b></button>`).join('');
       return `<div class="pad20 lvs"><h2>Dificultad</h2><div class="whoh"><h3>¿Para quién?</h3><button data-do="wall" aria-pressed="${all}">${all ? icon('check') : ''}Todos</button></div>
         <div class="who" role="group" aria-label="Para quién">${list.map((p, i) => `<button data-do="who" data-v="${i}" aria-pressed="${on.has(i)}">${img(skin({ avatar: p.avatar, tint: t[i] }), 96)}<span><b>${nm(p, i)}</b><small>${LEVELS[p.level - 1]}</small></span>${on.has(i) ? `<u>${icon('check')}</u>` : ''}</button>`).join('')}</div>
-        <h3>Para toda la familia</h3><div class="lvg">${row(0, 3)}</div><h3>Para adultos</h3><div class="lvg">${row(3, 6)}</div></div>`;
+        <h3>Para toda la familia</h3><div class="lvg">${row(0, 3)}</div><h3>Para adultos</h3><div class="lvg">${row(3, 6)}</div><p class="info">Cada acierto vale ${PRIZE} puntos en cualquier nivel.</p></div>`;
     };
     const again = q => { s.set(html()); $(q, s.el).focus({ preventScroll: true }); };
     const s = sheet(html(), {
@@ -56,10 +61,10 @@ export function lobby(el, { back, play }) {
     back, add: () => add(false), bot: () => add(true), drop: v => { list.splice(+v, 1); draw(); }, level: v => levels([+v], `[data-do=level][data-v="${v}"]`), every: () => levels(list.map((_, i) => i), '[data-do=every]'),
     all: () => { table.cats = themesOf(); draw(); },
     cat: k => { const on = table.cats.includes(k); if (on && table.cats.length < 2) { sound('no'); return toast('Deja al menos un tema activo'); } table.cats = themesOf(on ? table.cats.filter(c => c !== k) : [...table.cats, k]); draw(); $(`[data-do=cat][data-v="${k}"]`, el).focus({ preventScroll: true }); },
-    len: v => { table.length = v; draw(); },
+    len: v => { table.length = v; draw(); }, map: v => { table.maps[table.length] = v; draw(); $(`[data-do=map][data-v="${v}"]`, el).focus({ preventScroll: true }); },
     face: v => { const p = list[+v], ok = open(); const s = sheet(`<div class="pad20"><h2>Avatar de ${esc(p.name)}</h2><div class="avs">${AVATARS.filter(a => ok.includes(a.id)).map(a => `<button data-do="av" data-v="${a.id}" aria-pressed="${a.id === p.avatar}" aria-label="${a.name}">${img('avatar:' + a.id, 192)}</button>`).join('')}</div><p class="info">Si dos jugadores eligen el mismo, uno sale de otro color.</p></div>`, { av: a => { p.avatar = a; s.close(); draw(); } }, { label: 'Elegir avatar' }); },
     resume: () => { sound('go'); play(save); },
-    play: () => { list.forEach((p, i) => { p.name = p.name.trim() || `Jugador ${i + 1}`; }); keep(); sound('go'); play(makeGame(list.map(({ name, avatar, bot, me: mine, level }) => ({ name, avatar, bot: !!bot, me: !!mine, level })), table.length, table.cats)); },
+    play: () => { list.forEach((p, i) => { p.name = p.name.trim() || `Jugador ${i + 1}`; }); keep(); sound('go'); play(makeGame(list.map(({ name, avatar, bot, me: mine, level }) => ({ name, avatar, bot: !!bot, me: !!mine, level })), table.length, table.cats, mapOf())); },
   };
   draw();
 }
@@ -74,9 +79,9 @@ export function playBoard({ el, game: G, onQuit, onEnd, again, home }) {
   try { gl = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); } catch { $('.how', el).textContent = 'Este juego necesita gráficos 3D y tu navegador no los tiene activados.'; $('.how', el).classList.remove('out'); return () => {}; }
   const gone = guard(cv, $('.how', el), () => { if (!dead) home(); }), touch = matchMedia('(pointer: coarse)').matches; let dpr = Math.min(devicePixelRatio || 1, touch ? 1.75 : 2);
   gl.outputColorSpace = T.SRGBColorSpace; gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFSoftShadowMap;
-  const scene = new T.Scene(), cam = new T.PerspectiveCamera(34, 1, 1, 200); scene.background = new T.Color('#57b6e8');
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(34, 1, 1, 200); scene.background = new T.Color((LANDS[G.map] || LANDS.mundo).sky);
   const sun = new T.DirectionalLight('#fff1d6', 2.7); sun.castShadow = true; sun.shadow.mapSize.set(touch ? 1024 : 2048, touch ? 1024 : 2048); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.05; Object.assign(sun.shadow.camera, { left: -25, right: 25, top: 21, bottom: -21, near: 1, far: 90 });
-  const world = makeScene(squares), die = makeDie(), fx = makeSparks(scene, { fires: 150, scraps: 70, fumes: 60, floor: 0.1 });
+  const world = makeScene(squares, G.map), die = makeDie(), fx = makeSparks(scene, { fires: 150, scraps: 70, fumes: 60, floor: 0.1 });
   scene.add(new T.HemisphereLight('#eef7ff', '#8fa37a', 1.75), sun, sun.target, world.all, die);
 
   /* fichas y nombres */
@@ -117,7 +122,7 @@ export function playBoard({ el, game: G, onQuit, onEnd, again, home }) {
       m.scale.setScalar((m.big || 1) * (m.grow || 1)); m.body.position.y = m.jump + cheer + (on && m.free ? Math.abs(Math.sin(clock * 3.2)) * 0.16 * quiet : 0); m.body.scale.set(1 / Math.sqrt(m.sq + breathe), m.sq + breathe, 1 / Math.sqrt(m.sq + breathe)); m.body.rotation.set(0, m.spinY, m.lean + Math.sin(clock * 1.6 + i) * 0.03 * quiet);
       m.rotation.y = yaw + eye.spin; m.halo.visible = on; if (on) { const p = (clock * 0.8) % 1; m.halo.scale.setScalar(1 + p * 0.35 * quiet); m.halo.material.opacity = quiet ? 1 - p : 1; }
     });
-    world.live(clock); if (Math.random() < dt * 2.2 && !calm()) { const c = world.loco.position; fx.puff({ x: c.x + 1.1, y: 3.1, z: c.z, vy: 1.6, vx: -0.6, life: 1.6, size: 0.45, g: -0.3 }); }
+    world.live(clock); if (Math.random() < dt * 2.2 && !calm()) { const c = world.loco.position, r = world.loco.rotation.y; fx.puff({ x: c.x + Math.cos(r) * 1.1, y: 3.1, z: c.z - Math.sin(r) * 1.1, vy: 1.6, vx: -0.6, life: 1.6, size: 0.45, g: -0.3 }); }
     if (won && !calm() && Math.random() < dt * 5) firework(); fx.step(dt, 0); look(dt); labels();
   }
   const firework = () => { const c = men[G.turn].position, x = c.x + rand(-7, 7), z = c.z + rand(-6, 4), y = rand(3.5, 7), col = ['#ffd23f', '#ff4f7b', '#57e0ff', '#7dff8a', '#c59bff'][Math.floor(rand(0, 5))]; for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.283, s = rand(3, 5); fx.flame({ x, y, z, vx: Math.cos(a) * s, vy: Math.sin(a) * s + 1, vz: rand(-1, 1), life: rand(0.6, 1), size: 0.22, c: col, g: 4 }); } if (Math.random() < 0.4) sound('pew'); };
@@ -194,7 +199,7 @@ export function playBoard({ el, game: G, onQuit, onEnd, again, home }) {
     const line = (ms, n) => tween(ms, k => { const j = (k * n) % 1; m.jump = Math.sin(j * Math.PI) * 1.2; m.spinY = out(j) * 6.283; m.sq = 1 + Math.sin(j * Math.PI) * 0.2 - (j > 0.9 ? (j - 0.9) * 2 : 0); m.grow = 1 + (m.party ? 1 : Math.min(1, k * 4)) * 0.4; });
     P.forEach((q, k) => { if (k !== i) { const o = men[k]; o.free = false; const from = o.position.clone(), a = world.track.at(world.track.L - 4.2 - (k % 3) * 1.6), n = k % 2 ? 1.9 : -1.9; tween(1100, t => { o.position.set(from.x + (a.x - a.dz * n - from.x) * out(t), Math.max(0.05, from.y * (1 - t)) + Math.sin(t * Math.PI) * 3, from.z + (a.z + a.dx * n - from.z) * out(t)); }).then(() => { o.party = true; }); } });
     await line(calm() ? 200 : 4200, 5); if (dead) return; m.party = true;
-    const mine = P.find(q => q.me), log = asked.filter(a => a.me), pts = log.reduce((s, a) => s + (a.ok ? PRIZE[a.diff] : 0), 0) + (p.me ? WIN : 0), gain = onEnd({ points: Math.min(900, pts), correct: log.filter(a => a.ok).length, total: log.length, ms: Math.round(spent), log, done: false, won: p.me });
+    const mine = P.find(q => q.me), log = asked.filter(a => a.me), pts = log.reduce((s, a) => s + (a.ok ? PRIZE : 0), 0) + (p.me ? WIN : 0), gain = onEnd({ points: Math.min(900, pts), correct: log.filter(a => a.ok).length, total: log.length, ms: Math.round(spent), log, done: false, won: p.me });
     setDock(`<div class="qcard fin"><h1>¡Gana ${esc(p.name)}!</h1><ol>${standings(G).map(q => `<li><i class="pos n${Math.min(4, q.place)}">${q.place}.º</i>${img(skin(q), 128)}<b>${esc(q.name)}</b><small>${q.ok} de ${q.asked} aciertos</small></li>`).join('')}</ol><p class="got">${esc(mine.name)}, sumaste <b>+${gain}</b> puntos</p><div class="two"><button class="btn" data-do="again">${icon('arrow-counter-clockwise')}Otra partida</button><button class="btn soft" data-do="home">${icon('house')}Inicio</button></div></div>`, 'fin');
     (async () => { while (!dead) { await line(calm() ? 60000 : 1000, 1); } })();
   }
