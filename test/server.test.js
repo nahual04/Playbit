@@ -157,3 +157,32 @@ test('avisos: quién recibe qué', { skip: !!process.env.PLAYBIT_URL }, async ()
     await act(c.code, 'leave', b); assert.deepEqual(await got(), ['a: ¡Ganaste en Sabelotodo!']);
   } finally { base = b0; srv.close(); }
 });
+test('une perfiles repetidos sin contar dos veces, los abra quien los abra primero', { skip: !!process.env.PLAYBIT_URL }, async () => {
+  const { SCHEMA, createApi } = await import('../api.js'), { DatabaseSync } = await import('node:sqlite'), { join } = await import('../public/js/progress.js');
+  for (const shared of [false, true]) for (const order of ['ab', 'ba']) {
+    const d = new DatabaseSync(':memory:'), db = { get: (q, ...v) => d.prepare(q).get(...v), all: (q, ...v) => d.prepare(q).all(...v), run: (q, ...v) => d.prepare(q).run(...v), init: l => l.forEach(q => d.exec(q)), tx: l => { d.exec('BEGIN'); try { l.forEach(([q, ...v]) => d.prepare(q).run(...v)); d.exec('COMMIT'); } catch (e) { d.exec('ROLLBACK'); throw e; } } };
+    const ask = api => async (path, token, body) => (await api(new Request('http://x/api/' + path, { method: body ? 'POST' : 'GET', headers: { authorization: 'Bearer ' + token }, body: body && JSON.stringify(body) }), db, 'ip')).json();
+    const before = ask(createApi({ repeated: [] })), dev = {};
+    for (const [k, name, points] of [['a', 'Rol', 580], ['b', 'Rol dos', 1063]]) {
+      const p = await before('players', '', { name, avatar: 'pan' }), s = { name, avatar: 'pan', named: k === 'b', points, games: { math: { rounds: points } }, levels: { [k]: 4 }, ach: {} }; dev[k] = { ...p, s, base: null };
+      await before('sync', p.token, { name, avatar: 'pan', rounds: [{ id: 'r' + k, game: 'drive', points: Math.min(points, 1000), at: Date.now() }, ...(k === 'b' ? [{ id: 'q', game: 'math', points: 63, at: Date.now() }] : [])] });
+      if (shared) { const r = await before('save', p.token, { v: 0, save: s }); dev[k].base = { id: p.id, v: r.v, save: s }; }
+    }
+    const api = ask(createApi({ repeated: [[dev.a.id, dev.b.id]] }));
+    await Promise.all([api('ranking', ''), api('ranking', ''), ask(createApi({ repeated: [[dev.a.id, dev.b.id]] }))('ranking', '')]);
+    assert.deepEqual((await api('ranking', '')).map(r => [r.id, r.name, r.points]), [[dev.b.id, 'Rol dos', 1643]]);
+    const open = async x => { // lo que hace la app al abrirse y sincronizar (store.js)
+      const id = (await api('session', x.token, {})).id; assert.equal(id, dev.b.id); await api('sync', x.token, { name: x.s.name, avatar: 'pan', rounds: [] });
+      let b = x.base?.id === id ? x.base : { id, v: 0, save: null };
+      for (let i = 0; i < 5; i++) {
+        let r; if (b.save && JSON.stringify(b.save) === JSON.stringify(x.s)) { r = await api('save', x.token); if (r.v === b.v) break; } else { r = await api('save', x.token, { v: b.v, save: x.s }); if (r.ok) { b = { id, v: r.v, save: x.s }; break; } }
+        x.s = join(b.save, x.s, r.save); b = { id, v: r.v, save: r.save };
+      }
+      x.base = b;
+    };
+    for (let i = 0; i < 3; i++) for (const k of order) await open(dev[k]);
+    for (const k of 'ab') assert.deepEqual([dev[k].s.points, dev[k].s.games.math.rounds, dev[k].s.levels.a, dev[k].s.levels.b, dev[k].s.name], [1643, 1643, 4, 4, 'Rol dos'], `${k} ${shared} ${order}`);
+    dev.a.s = { ...dev.a.s, points: 1700 }; await open(dev.a); await open(dev.b); assert.equal(dev.b.s.points, 1700); // y lo nuevo se sigue sumando
+    assert.equal((await api('ranking', ''))[0].name, 'Rol dos');
+  }
+});

@@ -29,6 +29,8 @@ export const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS tokens_player ON tokens(player)',
   'CREATE TABLE IF NOT EXISTS links(hash TEXT PRIMARY KEY, player TEXT NOT NULL, until INTEGER NOT NULL, once INTEGER NOT NULL) WITHOUT ROWID',
   'CREATE TABLE IF NOT EXISTS saves(player TEXT PRIMARY KEY, data TEXT NOT NULL, v INTEGER NOT NULL)',
+  // Al unir dos perfiles, lo que tenía cada dispositivo: así su próxima sincronización suma solo lo nuevo. fresh: aún no ha recibido el perfil unido
+  'CREATE TABLE IF NOT EXISTS merged(token TEXT PRIMARY KEY, data TEXT NOT NULL, fresh INTEGER NOT NULL DEFAULT 1) WITHOUT ROWID',
   'CREATE TABLE IF NOT EXISTS subs(endpoint TEXT PRIMARY KEY, player TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, at INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS subs_player ON subs(player)',
   'CREATE TABLE IF NOT EXISTS keys(name TEXT PRIMARY KEY, value TEXT NOT NULL)',
@@ -108,8 +110,10 @@ async function play(ctx, change) {
 }
 
 /** Pasa todo lo del jugador `from` al jugador `to` y borra el perfil sobrante. Las llaves de `from` abren desde entonces a `to`. */
-async function absorb(db, from, to, data) {
-  const now = Date.now(), list = [
+async function absorb(db, from, to, had, keep) {
+  const now = Date.now(), data = joinSaves(null, had, keep), mark = 'INSERT OR REPLACE INTO merged SELECT token, ?, 1 FROM (SELECT token FROM players WHERE id = ? UNION SELECT token FROM tokens WHERE player = ?)';
+  const list = [
+    [mark, JSON.stringify(had), from, from], [mark, JSON.stringify(keep), to, to],
     ['UPDATE OR IGNORE rounds SET player = ? WHERE player = ?', to, from], ['DELETE FROM rounds WHERE player = ?', from],
     ['INSERT INTO weeks SELECT week, ?, points FROM weeks WHERE player = ? ON CONFLICT(week, player) DO UPDATE SET points = points + excluded.points', to, from], ['DELETE FROM weeks WHERE player = ?', from],
     ['UPDATE players SET points = points + (SELECT points FROM players WHERE id = ?) WHERE id = ?', from, to],
@@ -118,7 +122,7 @@ async function absorb(db, from, to, data) {
     ['UPDATE OR IGNORE declines SET player = ? WHERE player = ?', to, from], ['DELETE FROM declines WHERE player = ?', from],
     ['UPDATE challenges SET owner = ? WHERE owner = ?', to, from], ['UPDATE challenges SET target = ? WHERE target = ?', to, from], ['UPDATE challenges SET target = NULL WHERE owner = ? AND target = owner', to],
     ['UPDATE subs SET player = ? WHERE player = ?', to, from], ['DELETE FROM links WHERE player = ?', from], ['DELETE FROM saves WHERE player = ?', from],
-    ['INSERT INTO saves VALUES(?, ?, 1) ON CONFLICT(player) DO UPDATE SET data = excluded.data, v = v + 1', to, JSON.stringify(data)],
+    ['INSERT INTO saves VALUES(?, ?, 1000) ON CONFLICT(player) DO UPDATE SET data = excluded.data, v = v + 1000', to, JSON.stringify(data)],
     ['DELETE FROM players WHERE id = ?', from],
   ];
   for (const { code, data: raw } of await db.all('SELECT code, data FROM matches WHERE instr(data, ?) > 0', from)) {
@@ -128,6 +132,17 @@ async function absorb(db, from, to, data) {
     list.push(['UPDATE matches SET data = ?, v = v + 1 WHERE code = ?', JSON.stringify(M), code]);
   }
   await db.tx(list);
+}
+/** Progreso guardado de un jugador o, si nunca lo envió, lo que se sabe de él. */
+const saveOf = async (db, p) => { const row = await db.get('SELECT data FROM saves WHERE player = ?', p.id); return row ? JSON.parse(row.data) : { points: p.points }; };
+/** Perfiles repetidos de una misma persona que su dueño pidió unir: [el que sobra, el que se queda]. Solo actúa mientras exista el que sobra. */
+const REPEATED = [['0d558f2b70aacd63', '73077d1756d65700'], ['10aa869caf530c37', '46977f95f0c882c2']];
+async function unite(db, pairs) {
+  for (const [a, b] of pairs) {
+    const from = await db.get('SELECT * FROM players WHERE id = ?', a), to = from && await db.get('SELECT * FROM players WHERE id = ?', b); if (!to) continue;
+    try { await absorb(db, a, b, await saveOf(db, from), { name: to.name, avatar: to.avatar, named: true, ...(await saveOf(db, to)) }); }
+    catch (e) { if (await db.get('SELECT 1 AS ok FROM players WHERE id = ?', a)) throw e; } // otra petición lo hizo a la vez
+  }
 }
 const cleanSave = d => { if (!d || typeof d !== 'object' || Array.isArray(d)) throw new Bad(400, 'Progreso no válido'); const { queue, ...o } = d; if (JSON.stringify(o).length > MAX_SAVE) throw new Bad(413, 'Progreso demasiado grande'); return o; };
 const newToken = async (db, id) => { const token = hex(random(24)); await db.run('INSERT INTO tokens VALUES(?,?,?)', await hash(token), id, Date.now()); return token; };
@@ -171,19 +186,29 @@ const routes = {
     if (!to || (l.once && !(await db.get('DELETE FROM links WHERE hash = ? RETURNING hash', h)))) throw new Bad(404, 'Ese código no existe o ya caducó. Pide uno nuevo');
     const mine = body.save ? cleanSave(body.save) : null;
     if (me && me.id !== to.id) {
-      const row = await db.get('SELECT data FROM saves WHERE player = ?', to.id), old = mine ? null : await db.get('SELECT data FROM saves WHERE player = ?', me.id);
-      const keep = row ? JSON.parse(row.data) : { name: to.name, avatar: to.avatar, named: true, points: to.points };
-      await absorb(db, me.id, to.id, joinSaves(null, mine || (old ? JSON.parse(old.data) : { points: me.points }), keep));
+      await absorb(db, me.id, to.id, mine || await saveOf(db, me), { name: to.name, avatar: to.avatar, named: true, ...(await saveOf(db, to)) });
     }
     const token = me ? undefined : await newToken(db, to.id), now = await db.get('SELECT data, v FROM saves WHERE player = ?', to.id);
     return json(200, { id: to.id, token, name: to.name, avatar: to.avatar, points: (await db.get('SELECT points FROM players WHERE id = ?', to.id)).points, v: now?.v || 0, save: now ? JSON.parse(now.data) : null }, token ? cookie(token) : {});
   },
-  'GET /api/save': async ({ db, me }) => { const r = await db.get('SELECT data, v FROM saves WHERE player = ?', me.id); return { v: r?.v || 0, save: r ? JSON.parse(r.data) : null }; },
+  'GET /api/save': async ({ db, me, token }) => {
+    const r = await db.get('SELECT data, v FROM saves WHERE player = ?', me.id); if (r) await db.run('UPDATE merged SET data = ?, fresh = 0 WHERE token = ?', r.data, await hash(token));
+    return { v: r?.v || 0, save: r ? JSON.parse(r.data) : null };
+  },
   // Solo guarda si nadie lo cambió desde la versión v; si no, devuelve lo que hay para que el dispositivo lo una
-  'POST /api/save': async ({ db, body, me }) => {
-    const r = await db.get('INSERT INTO saves VALUES(?, ?, 1) ON CONFLICT(player) DO UPDATE SET data = excluded.data, v = v + 1 WHERE v = ? RETURNING v', me.id, JSON.stringify(cleanSave(body.save)), int(body.v, 0, 1e9));
-    if (r) return { ok: true, v: r.v };
-    const now = await db.get('SELECT data, v FROM saves WHERE player = ?', me.id); return { ok: false, v: now.v, save: JSON.parse(now.data) };
+  'POST /api/save': async ({ db, body, me, token }) => {
+    const save = cleanSave(body.save), v = int(body.v, 0, 1e9), h = await hash(token), had = await db.get('SELECT data FROM merged WHERE token = ?', h), base = had && JSON.parse(had.data);
+    if (base && v === 0 && save.points >= base.points) { // el perfil de este dispositivo se unió a otro y él aún no lo sabe: se suma solo lo que tenga de nuevo
+      for (const k of ['name', 'avatar', 'named', 'shelf', 'sudokuSave']) if (!(k in base)) base[k] = save[k];
+      for (let i = 0; i < 6; i++) {
+        const now = await db.get('SELECT data, v FROM saves WHERE player = ?', me.id); if (!now) break;
+        if (!(await db.get('UPDATE saves SET data = ?, v = v + 1 WHERE player = ? AND v = ? RETURNING v', JSON.stringify(joinSaves(base, save, JSON.parse(now.data))), me.id, now.v))) continue;
+        await db.run('UPDATE merged SET data = ? WHERE token = ?', JSON.stringify(save), h); return { ok: true, v: now.v }; // una versión menos que la actual: en la próxima sincronización recibe el perfil unido
+      }
+    }
+    const r = await db.get('INSERT INTO saves VALUES(?, ?, 1) ON CONFLICT(player) DO UPDATE SET data = excluded.data, v = v + 1 WHERE v = ? RETURNING v', me.id, JSON.stringify(save), v), now = r ? null : await db.get('SELECT data, v FROM saves WHERE player = ?', me.id);
+    if (had) await db.run('UPDATE merged SET data = ?, fresh = 0 WHERE token = ?', now ? now.data : JSON.stringify(save), h);
+    return r ? { ok: true, v: r.v } : { ok: false, v: now.v, save: JSON.parse(now.data) };
   },
   'GET /api/push': async ({ db }) => ({ key: (await pushKeys(db)).pub }),
   'POST /api/push': async ({ db, body, me }) => {
@@ -199,13 +224,13 @@ const routes = {
     const k = url.searchParams.get('k') || '', ic = (src, size, purpose) => ({ src: `/icons/${src}-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', ...(purpose && { purpose }) });
     return json(200, { name: 'playbit', short_name: 'playbit', lang: 'es', id: '/', start_url: /^[0-9a-f]{40}$/.test(k) ? `/?cuenta=${k}` : '/', scope: '/', display: 'standalone', background_color: '#1788e0', theme_color: '#4f9ae8', icons: [ic('icon', 192), ic('icon', 512), ic('maskable', 512, 'maskable')] }, { 'content-type': 'application/manifest+json' });
   },
-  'POST /api/sync': async ({ db, body, me }) => {
+  'POST /api/sync': async ({ db, body, me, token }) => {
     const name = cleanName(body.name), avatar = cleanId(body.avatar), now = Date.now();
     const rounds = (Array.isArray(body.rounds) ? body.rounds.slice(0, 200) : []).map(r => {
       const at = Math.min(now, int(r?.at, 0, 8.64e15));
       return { id: cleanId(r.id), game: String(r.game).slice(0, 10), points: int(r.points, 0, roundCap(r.game)), week: weekKey(new Date(at)), at };
     });
-    if (name !== me.name || avatar !== me.avatar) await db.run('UPDATE players SET name = ?, avatar = ? WHERE id = ?', name, avatar, me.id);
+    if ((name !== me.name || avatar !== me.avatar) && !(await db.get('SELECT 1 AS ok FROM merged WHERE token = ? AND fresh = 1', await hash(token)))) await db.run('UPDATE players SET name = ?, avatar = ? WHERE id = ?', name, avatar, me.id);
     if (!rounds.length) return { points: me.points };
     // Cada ronda lleva su id: reenviarla no suma dos veces
     await db.run(`INSERT INTO rounds SELECT ?, value->>'id', value->>'game', value->>'points', value->>'week', value->>'at' FROM json_each(?) WHERE true ON CONFLICT DO NOTHING`, me.id, JSON.stringify(rounds));
@@ -258,7 +283,7 @@ const OPEN = new Set(['GET /api/health', 'POST /api/players', 'GET /api/ranking'
 
 export const json = (status, data, more) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...more } });
 
-async function answer(req, db, later, deliver) {
+async function answer(req, db, later, deliver, first) {
   const url = new URL(req.url), m = url.pathname.match(/^\/api\/challenges\/([A-Za-z0-9]{6})(\/(?:result|decline|join|roll|answer|leave))?$/);
   const key = m ? `${req.method} /api/challenges/:code${m[2] || ''}` : `${req.method} ${url.pathname}`, fn = Object.hasOwn(routes, key) && routes[key];
   if (!fn) throw new Bad(404, 'No encontrado');
@@ -271,6 +296,7 @@ async function answer(req, db, later, deliver) {
     if (!body || typeof body !== 'object') throw new Bad(400, 'JSON no válido');
   }
   const run = async () => {
+    await first(db);
     const token = (req.headers.get('authorization') || '').replace(/^Bearer /, '');
     const me = await owner(db, token);
     if (!me && !OPEN.has(key)) throw new Bad(401, 'Sesión no válida');
@@ -285,7 +311,8 @@ async function answer(req, db, later, deliver) {
 }
 
 /** Crea la función que responde a /api/. `rateLimit`: peticiones por minuto e IP; `deliver`: cómo se envían los avisos. */
-export function createApi({ rateLimit = 240, deliver = send } = {}) {
+export function createApi({ rateLimit = 240, deliver = send, repeated = REPEATED } = {}) {
+  let united = false; const first = async db => { if (united) return; try { await unite(db, repeated); } catch (e) { if (/no such table/.test(e.message)) throw e; console.error(e); } united = true; };
   const hits = new Map(); let minute = 0;
   return async (req, db, ip, later = () => {}) => { // later: lo que puede acabar después de responder
     try {
@@ -293,7 +320,7 @@ export function createApi({ rateLimit = 240, deliver = send } = {}) {
       if (now !== minute) { minute = now; hits.clear(); }
       hits.set(ip, n);
       if (n > rateLimit) throw new Bad(429, 'Demasiadas peticiones, espera un momento');
-      return await answer(req, db, later, deliver);
+      return await answer(req, db, later, deliver, first);
     } catch (e) {
       if (!(e instanceof Bad)) console.error(e);
       return json(e instanceof Bad ? e.status : 500, { error: e instanceof Bad ? e.message : 'Error interno' });
