@@ -5,7 +5,7 @@ import { seenIn, markSeen } from './store.js';
 import { itemOf, memoryScore, memoryStars, memoryCosts } from './kids.js';
 import { TRIVIA_CATS } from './trivia.js';
 import { $, $$, esc, icon, clock, mount, sound, calm, burst, countUp, img, speak, hush, listening } from './ui.js';
-import { live, ok3d, paint } from './stage.js';
+import { live, paint } from './stage.js';
 import { waving } from './models.js';
 import './pics.js';
 
@@ -97,7 +97,6 @@ export function playRound({ el, game, cfg, seed, versus, onScore, onEnd, onQuit 
     let gone = false; held = true; // el tiempo empieza cuando la bandera se ve
     loadFlag(q.code).then(im => {
       if (gone) return; held = false;
-      if (!ok3d) { host.innerHTML = ''; im.alt = 'Bandera por adivinar'; im.className = 'flat'; host.append(im); return; }
       const w = waving(im); live($('canvas', host), { object: w.group, rot: [0.02, -0.1, 0], sway: 0.12, bob: 0.02, zoom: 1.28, tick: (o, t) => w.wave(t), dispose: () => w.dispose() });
     }).catch(() => { if (gone) return; held = false; host.innerHTML = '<p class="oops">No se pudo cargar la bandera. Revisa tu conexión.</p>'; });
     // si se cambia de pregunta antes de que cargue, no debe tocar la siguiente

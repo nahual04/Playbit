@@ -40,7 +40,7 @@ Al cambiar archivos de `flags`, `fonts` o `icons`, sube la versión `V` de `publ
 - `road.js` carretera y policía de Volantazo con semilla (sin interfaz, con pruebas); `cars.js` coches, objetos y ciudad en 3D; `drive.js` la partida
 - `board.js` tablero, reglas y preguntas de Sabelotodo (sin interfaz, con pruebas); `boardscene.js` tablero, trenes, dado y fichas en 3D; `express.js` portada y partida; `inventos.js` preguntas de inventos
 - `pics.js` ilustraciones low poly de las preguntas (la imagen no debe delatar la respuesta)
-- `models.js` modelos 3D, avatares y trofeos (con su nivel); `stage.js` los dibuja
+- `models.js` modelos 3D, avatares y trofeos (con su nivel); `stage.js` los dibuja y da a cada juego su lienzo 3D (`arena`); si la tarjeta gráfica falla, `soft.js` dibuja lo mismo con el procesador
 - `store.js` progreso y logros; `backend.js` ranking y retos; `play.js` partidas; `app.js` pantallas
 - `splash.js` pantalla de inicio con el avatar del jugador (el cielo y el título están en `index.html`)
 - `party.js` subida de nivel y logros a pantalla completa; `fx.js` sonidos sintetizados, confeti y contadores

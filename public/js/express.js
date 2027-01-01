@@ -1,6 +1,6 @@
 // Sabelotodo: juego de mesa con tablero 3D, dado y preguntas para 2 a 6 jugadores en el mismo dispositivo, o en solitario para un reto.
 import * as T from '../vendor/three-2.js';
-import { guard, rest } from './stage.js';
+import { arena } from './stage.js';
 import { rng, levelOf, newSeed } from './core.js';
 import { THEMES, MAPS, mapsFor, makeTrack, themesOf, LENGTHS, LEVELS, MAX_PLAYERS, PRIZE, WIN, makeSquares, makeGame, move, close, standings, question, botHits, skin, tints, DUEL_SECS, duelDie, duelMark } from './board.js';
 import { LANDS, makeScene, makeDie, makeToken, FACE, COLORS, HALF } from './boardscene.js';
@@ -77,11 +77,10 @@ export function playBoard({ el, game: G, onQuit, onEnd, onScore, again, home }) 
     <header class="bar"><button class="round" data-do="quit" aria-label="Salir">${icon('x')}</button><ol class="train">${P.map((p, i) => `<li style="--p:${COLORS[i]}" aria-label="${esc(p.name)}">${img(skin(p), 128)}<b>0</b></li>`).join('')}</ol><button class="round" data-do="map" aria-label="Ver todo el tablero" aria-pressed="false">${icon('map-trifold')}</button></header>
     <div class="pops" aria-live="polite"></div><p class="how out"></p><div class="dock"></div></section>`, { quit: () => onQuit(), map: (_, b) => { wide = !wide; b.setAttribute('aria-pressed', wide); } });
   const cv = $('.road', el), dock = $('.dock', el), pops = $('.pops', el), tagBox = $('.tagsx', el); let wide = false, gl;
-  try { gl = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); } catch { $('.how', el).textContent = 'Este juego necesita gráficos 3D y tu navegador no los tiene activados.'; $('.how', el).classList.remove('out'); return () => {}; }
-  const gone = guard(cv, $('.how', el), () => { if (!dead) home(); }), touch = matchMedia('(pointer: coarse)').matches; let dpr = Math.min(devicePixelRatio || 1, touch ? 1.75 : 2);
-  gl.outputColorSpace = T.SRGBColorSpace; gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFSoftShadowMap;
+  gl = arena(cv, $('.how', el));
+  const gone = gl.gone; let dpr = gl.dpr;
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(34, 1, 1, 200); scene.background = new T.Color((LANDS[G.map] || LANDS.mundo).sky);
-  const sun = new T.DirectionalLight('#fff1d6', 2.7); sun.castShadow = true; sun.shadow.mapSize.set(touch ? 1024 : 2048, touch ? 1024 : 2048); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.05; Object.assign(sun.shadow.camera, { left: -25, right: 25, top: 21, bottom: -21, near: 1, far: 90 });
+  const sun = new T.DirectionalLight('#fff1d6', 2.7); sun.castShadow = gl.shadows; sun.shadow.mapSize.set(gl.shade, gl.shade); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.05; Object.assign(sun.shadow.camera, { left: -25, right: 25, top: 21, bottom: -21, near: 1, far: 90 });
   const world = makeScene(squares, G.map), die = makeDie(), fx = makeSparks(scene, { fires: 150, scraps: 70, fumes: 60, floor: 0.1 });
   scene.add(new T.HemisphereLight('#eef7ff', '#8fa37a', 1.75), sun, sun.target, world.all, die);
 
@@ -216,7 +215,7 @@ export function playBoard({ el, game: G, onQuit, onEnd, onScore, again, home }) 
   }
 
   let frames = 0, sum = 0, cut = 0;
-  function tune(ms) { if (ms > 250) return; sum += ms; if (++frames < 45) return; const avg = sum / frames; frames = sum = 0; if (avg < 34 || cut > 2) return; cut++; if (cut === 2) { sun.castShadow = false; gl.shadowMap.enabled = false; scene.traverse(m => { if (m.material) m.material.needsUpdate = true; }); } else { dpr = cut === 1 ? Math.min(dpr, 1) : 0.75; gl.setPixelRatio(dpr); gl.setSize(W, H, false); } }
+  function tune(ms) { if (gl.soft || ms > 250) return; sum += ms; if (++frames < 45) return; const avg = sum / frames; frames = sum = 0; if (avg < 34 || cut > 2) return; cut++; if (cut === 2) { sun.castShadow = false; gl.shadowMap.enabled = false; scene.traverse(m => { if (m.material) m.material.needsUpdate = true; }); } else { dpr = cut === 1 ? Math.min(dpr, 1) : 0.75; gl.setPixelRatio(dpr); gl.setSize(W, H, false); } }
   function frame(t) {
     if (dead) return; raf = requestAnimationFrame(frame); const ms = t - prev; prev = t; if (document.hidden || gone() || (!won && $('#layer').childElementCount)) return;
     tune(ms); step(Math.min(0.05, ms / 1000)); gl.render(scene, cam);
@@ -225,6 +224,6 @@ export function playBoard({ el, game: G, onQuit, onEnd, onScore, again, home }) 
   document.addEventListener('keydown', key);
   men.forEach((m, i) => { m.position.copy(spot(i, m.at).v); }); board();
   raf = requestAnimationFrame(t => { prev = t; step(0.001); raf = requestAnimationFrame(frame); });
-  (async () => { setDock(`<div class="now"><p><b>${G.round > 1 || G.turn ? '¡Seguimos!' : D ? '¡Al tren!' : '¡Todos al tren!'}</b><small>${D ? `Tienes ${D.turns} turnos para llegar a la meta` : 'Gana quien llegue primero a la meta'}</small></p></div>`); await wait(calm() ? 300 : 2000); if (!dead) { rest(); turn(); } })();
-  return () => { dead = true; clk?.end(); cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener('keydown', key); fx.dispose(); world.dispose(); men.forEach(m => { m.halo.geometry.dispose(); m.halo.material.dispose(); }); sun.shadow.map?.dispose(); gl.dispose(); gl.forceContextLoss(); };
+  (async () => { setDock(`<div class="now"><p><b>${G.round > 1 || G.turn ? '¡Seguimos!' : D ? '¡Al tren!' : '¡Todos al tren!'}</b><small>${D ? `Tienes ${D.turns} turnos para llegar a la meta` : 'Gana quien llegue primero a la meta'}</small></p></div>`); await wait(calm() ? 300 : 2000); if (!dead) turn(); })();
+  return () => { dead = true; clk?.end(); cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener('keydown', key); fx.dispose(); world.dispose(); men.forEach(m => { m.halo.geometry.dispose(); m.halo.material.dispose(); }); sun.shadow.map?.dispose(); gl.dispose(); };
 }

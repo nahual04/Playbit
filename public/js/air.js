@@ -1,6 +1,6 @@
 // Escuadrón: combate aéreo sin fin en 3D. squad.js lleva la simulación; aquí se dibuja y se maneja.
 import * as T from '../vendor/three-2.js';
-import { guard, rest } from './stage.js';
+import { arena } from './stage.js';
 import { makeWorld, airStars, airPoints, MAX_MARK, GUN_TIME } from './squad.js';
 import { craft, prize, seaTile, cloud, TILE, TILES } from './aircraft.js';
 import { makeSparks, rand } from './sparks.js';
@@ -18,15 +18,11 @@ export function playAir({ el, seed, onScore, onEnd, onQuit }) {
     <header class="bar"><button class="round" data-do="quit" aria-label="Pausa y salir">${icon('x')}</button><span class="tag clk" role="timer" aria-label="Tiempo aguantado"><b>0:00</b></span><i class="gapx"></i>${heartsHtml(LIVES)}<span class="tag kills">${icon('target')}<b>0</b></span></header><div class="boost" aria-hidden="true"><i></i></div>
     <div class="pops" aria-live="polite"></div><p class="how">Mueve el avión con el dedo por toda la pantalla. Dispara solo</p><b class="count" aria-live="assertive"></b></section>`, { quit: () => onQuit() });
   const cv = $('.road', el), pops = $('.pops', el), boost = $('.boost', el);
-  rest(); // deja libre la memoria gráfica de los menús
-  try { gl = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); } catch {
-    $('.how', el).textContent = 'Este juego necesita gráficos 3D y tu navegador no los tiene activados.'; return () => {};
-  }
-  const gone = guard(cv, $('.how', el), () => { if (!dead) finish(); });
-  const touch = matchMedia('(pointer: coarse)').matches; let dpr = Math.min(devicePixelRatio || 1, touch ? 1.75 : 2);
-  gl.outputColorSpace = T.SRGBColorSpace; gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFSoftShadowMap;
+  gl = arena(cv, $('.how', el));
+  const gone = gl.gone;
+  let dpr = gl.dpr;
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(40, 1, 1, 220); scene.background = new T.Color('#2592cf');
-  const sun = new T.DirectionalLight('#fff0d2', 2.9); sun.position.set(-16, 34, 10); sun.target.position.set(0, DEEP, 0); sun.castShadow = true; sun.shadow.mapSize.set(touch ? 1024 : 2048, touch ? 1024 : 2048); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.06;
+  const sun = new T.DirectionalLight('#fff0d2', 2.9); sun.position.set(-16, 34, 10); sun.target.position.set(0, DEEP, 0); sun.castShadow = gl.shadows; sun.shadow.mapSize.set(gl.shade, gl.shade); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.06;
   Object.assign(sun.shadow.camera, { left: -44, right: 44, top: 44, bottom: -44, near: 1, far: 110 });
   const water = new T.Mesh(new T.PlaneGeometry(400, 400), new T.MeshStandardMaterial({ color: '#2f9fdc', roughness: 0.9 })); water.rotation.x = -Math.PI / 2; water.position.y = DEEP - 0.12; water.receiveShadow = true;
   scene.add(new T.HemisphereLight('#e2f2ff', '#5f8fb0', 1.7), sun, sun.target, water);
@@ -108,7 +104,7 @@ export function playAir({ el, seed, onScore, onEnd, onQuit }) {
   /* si el dispositivo no llega, se baja la resolución y luego se quitan las sombras */
   let frames = 0, sum = 0, cut = 0;
   function tune(ms) {
-    if (ms > 250) return; sum += ms; if (++frames < 45) return; const avg = sum / frames; frames = sum = 0; if (avg < 27 || cut > 2) return; cut++;
+    if (gl.soft || ms > 250) return; sum += ms; if (++frames < 45) return; const avg = sum / frames; frames = sum = 0; if (avg < 27 || cut > 2) return; cut++;
     if (cut === 2) { sun.castShadow = false; gl.shadowMap.enabled = false; scene.traverse(m => { if (m.material) m.material.needsUpdate = true; }); } else { dpr = cut === 1 ? Math.min(dpr, 1) : 0.7; gl.setPixelRatio(dpr); gl.setSize(W, H, false); }
   }
   function frame(now) {
@@ -138,6 +134,6 @@ export function playAir({ el, seed, onScore, onEnd, onQuit }) {
   later(() => tick(3), 350);
   return () => {
     dead = true; cancelAnimationFrame(raf); timers.forEach(clearTimeout); hum.stop(); ro.disconnect(); document.removeEventListener('keydown', key); document.removeEventListener('keyup', up); document.removeEventListener('visibilitychange', hide);
-    fx.dispose(); for (const m of [mine, theirs, core]) { m.geometry.dispose(); m.material.dispose(); m.dispose(); } sun.shadow.map?.dispose(); gl.dispose(); gl.forceContextLoss();
+    fx.dispose(); for (const m of [mine, theirs, core]) { m.geometry.dispose(); m.material.dispose(); m.dispose(); } sun.shadow.map?.dispose(); gl.dispose();
   };
 }

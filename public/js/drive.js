@@ -1,6 +1,6 @@
 // Volantazo: carrera sin fin en 3D. Tiene su propio lienzo WebGL, que se libera al salir.
 import * as T from '../vendor/three-2.js';
-import { guard, rest } from './stage.js';
+import { arena } from './stage.js';
 import { makeRoad, makeCop, speedAt, LANES, GAS, LOSS, MAX, VIEW, lenOf, driveStars } from './road.js';
 import { vehicle, thing, block, CHUNK, KINDS } from './cars.js';
 import { heartsHtml } from './play.js';
@@ -19,15 +19,11 @@ export function playDrive({ el, seed, onScore, onEnd, onQuit }) {
     <header class="bar"><button class="round" data-do="quit" aria-label="Pausa y salir">${icon('x')}</button><span class="tag kmh"><b>0</b> km/h</span><i class="gapx"></i>${heartsHtml(LIVES)}<span class="tag pts"><b>0</b> pts</span></header>
     <div class="pops" aria-live="polite"></div><p class="how">Arrastra el auto con el dedo, toca a los lados o usa las flechas</p><b class="count" aria-live="assertive"></b></section>`, { quit: () => onQuit() });
   const box = $('.game', el), cv = $('.road', el), pops = $('.pops', el);
-  rest(); // deja libre la memoria gráfica de los menús
-  try { gl = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); } catch {
-    $('.how', el).textContent = 'Este juego necesita gráficos 3D y tu navegador no los tiene activados.'; return () => {};
-  }
-  const gone = guard(cv, $('.how', el), () => { if (!dead) finish(); });
-  const touch = matchMedia('(pointer: coarse)').matches; let dpr = Math.min(devicePixelRatio || 1, touch ? 1.75 : 2);
-  gl.outputColorSpace = T.SRGBColorSpace; gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFSoftShadowMap;
+  gl = arena(cv, $('.how', el));
+  const gone = gl.gone;
+  let dpr = gl.dpr;
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(50, 1, 0.5, 260); scene.background = new T.Color(SKY); scene.fog = new T.Fog(SKY, 75, 175);
-  const sun = new T.DirectionalLight('#ffdcae', 3.1); sun.position.set(20, 27, 4); sun.target.position.set(0, 0, -22); sun.castShadow = true; sun.shadow.mapSize.set(touch ? 1024 : 2048, touch ? 1024 : 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05;
+  const sun = new T.DirectionalLight('#ffdcae', 3.1); sun.position.set(20, 27, 4); sun.target.position.set(0, 0, -22); sun.castShadow = gl.shadows; sun.shadow.mapSize.set(gl.shade, gl.shade); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05;
   Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 40, bottom: -40, near: 1, far: 100 });
   const grass = new T.Mesh(new T.PlaneGeometry(400, 400), new T.MeshStandardMaterial({ color: '#84bf4b', roughness: 1 })); grass.rotation.x = -Math.PI / 2; grass.position.set(0, -0.08, -120); grass.receiveShadow = true;
   scene.add(new T.HemisphereLight('#d3e2ff', '#8f7f8c', 1.65), sun, sun.target, grass);
@@ -135,7 +131,7 @@ export function playDrive({ el, seed, onScore, onEnd, onQuit }) {
   /* si el dispositivo no llega, se baja la resolución y luego se quitan las sombras */
   let frames = 0, sum = 0, cut = 0;
   function tune(ms) {
-    if (ms > 250) return; sum += ms; if (++frames < 45) return; const avg = sum / frames; frames = sum = 0;
+    if (gl.soft || ms > 250) return; sum += ms; if (++frames < 45) return; const avg = sum / frames; frames = sum = 0;
     if (avg < 27 || cut > 2) return; cut++;
     if (cut === 2) { sun.castShadow = false; gl.shadowMap.enabled = false; scene.traverse(m => { if (m.material) m.material.needsUpdate = true; }); } else { dpr = cut === 1 ? Math.min(dpr, 1) : 0.7; size(); }
   }
@@ -173,6 +169,6 @@ export function playDrive({ el, seed, onScore, onEnd, onQuit }) {
   box.focus?.();
   return () => {
     dead = true; cancelAnimationFrame(raf); timers.forEach(clearTimeout); hum.stop(); ro.disconnect(); document.removeEventListener('keydown', key); document.removeEventListener('visibilitychange', hide);
-    fx.dispose(); beams.forEach(b => { b.geometry.dispose(); b.material.dispose(); }); sun.shadow.map?.dispose(); gl.dispose(); gl.forceContextLoss();
+    fx.dispose(); beams.forEach(b => { b.geometry.dispose(); b.material.dispose(); }); sun.shadow.map?.dispose(); gl.dispose();
   };
 }

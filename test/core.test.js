@@ -207,3 +207,15 @@ test('Sabelotodo en retos: mismos dados, marca por casilla o por turnos sobrante
   const cfg = { length: 'corta' }; assert.equal(B.duelText(cfg, B.duelMark('corta', 25, 7)), 'Meta en 7 turnos'); assert.equal(B.duelText(cfg, B.duelMark('corta', 18, 10)), 'Casilla 18'); assert.equal(B.duelText(cfg, 0), 'Salida');
   const G = B.makeDuel({ length: 'larga', map: 'playa', cats: ['x'], level: 9 }, 's', { name: 'Yo', avatar: 'gato' }); assert.equal(G.map, 'mundo'); assert.equal(G.cats.length, 8); assert.equal(G.players[0].level, 1); assert.equal(G.duel.turns, 20);
 });
+
+test('dibujo sin tarjeta gráfica: tapa lo de atrás, recorta lo que pasa tras la cámara y deja transparente el fondo', async () => {
+  const ctx = { createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() {} }, { SoftRenderer } = await import('../public/js/soft.js'), T = await import('../public/vendor/three-2.js');
+  const r = new SoftRenderer({ getContext: () => ctx }), scene = new T.Scene(), cam = new T.PerspectiveCamera(50, 1, 0.5, 300), at = (x, y) => [...new Uint8Array(r.im.data.buffer, (y * 40 + x) * 4, 4)];
+  const box = (c, z, s) => { const m = new T.Mesh(new T.BoxGeometry(s, s, s), new T.MeshBasicMaterial({ color: c })); m.position.z = z; scene.add(m); return m; };
+  r.size(40, 40); box('#ff0000', -5, 1); box('#00ff00', -9, 3); r.render(scene, cam);
+  assert.deepEqual(at(20, 20), [255, 0, 0, 255]); assert.deepEqual(at(14, 20), [0, 255, 0, 255]); assert.equal(at(0, 0)[3], 0);
+  const floor = new T.Mesh(new T.PlaneGeometry(400, 400), new T.MeshBasicMaterial({ color: '#0000ff' })); floor.rotation.x = -Math.PI / 2; floor.position.y = -1; scene.add(floor); r.render(scene, cam);
+  assert.deepEqual(at(2, 38), [0, 0, 255, 255]); assert.deepEqual(at(20, 20), [255, 0, 0, 255]);
+  floor.material.color.set('#00ff00'); scene.fog = new T.Fog('#ff0000', 20, 60); r.render(scene, cam);
+  assert.deepEqual(at(2, 38), [0, 255, 0, 255]); assert.deepEqual(at(2, 20), [255, 0, 0, 255]); assert.equal(at(2, 30)[2], 0);
+});

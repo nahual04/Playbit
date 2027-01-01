@@ -3,7 +3,7 @@ import { memoryLevel } from './kids.js';
 import { state, save, adopt, record, settle, checkAchievements, earnedTrophies, ACHIEVEMENTS, dayKey, dayStreak, weekDays } from './store.js';
 import { AVATARS, TROPHIES } from './models.js';
 import { $, $$, esc, icon, img, canvas, num, clock, mount, toast, sheet, sound, copy, calm, burst, countUp, hush } from './ui.js';
-import { paint, live } from './stage.js';
+import { paint, live, lightMode, setLight } from './stage.js';
 import { playRound, playSudoku, playMemory, LIGHT } from './play.js';
 import { playDrive } from './drive.js';
 import { playAir } from './air.js';
@@ -340,8 +340,8 @@ function profile(keep) {
       <dl class="facts"><div><dd>${num(state.points)}</dd><dt>Puntos</dt></div><div><dd>${dayStreak()}</dd><dt>Días seguidos</dt></div><div><dd>${state.count.wins}</dd><dt>Retos ganados</dt></div></dl></header>
     <div class="body cols"><div class="goto"><button class="gs" data-do="stats">${icon('chart-bar')}<b>Estadísticas</b><small>Tu progreso</small></button><button class="ga" data-do="awards">${icon('medal')}<b>Logros</b><small>${got} de ${ACHIEVEMENTS.length}</small></button></div>
     <section class="b-sh"><h2>Mi repisa</h2><div class="shelf">${shelf(0)}${shelf(1)}</div><p class="info">${next ? `Próximo trofeo: ${next.name}, en el nivel ${next.level}.` : 'Tienes todos los trofeos.'}</p></section>
-    <section class="b-set"><button class="set" data-do="snd" aria-pressed="${state.sound}">${icon(state.sound ? 'speaker-high' : 'speaker-slash')}Sonido ${state.sound ? 'activado' : 'desactivado'}</button>${inClaude || matchMedia('(display-mode: standalone)').matches ? '' : `<button class="set" data-do="install">${icon('download-simple')}Instalar la app</button>`}</section></div></section>`,
-  { edit: () => editMe(() => profile(true)), slot: v => pickTrophy(+v), stats: () => go('estadisticas'), awards: () => go('logros'), snd: () => { state.sound = !state.sound; save(); sound('tap'); profile(true); }, install });
+    <section class="b-set"><button class="set" data-do="snd" aria-pressed="${state.sound}">${icon(state.sound ? 'speaker-high' : 'speaker-slash')}Sonido ${state.sound ? 'activado' : 'desactivado'}</button><button class="set" data-do="gfx" aria-pressed="${lightMode()}">${icon('lightning')}Gráficos ligeros ${lightMode() ? 'activados' : 'desactivados'}</button>${inClaude || matchMedia('(display-mode: standalone)').matches ? '' : `<button class="set" data-do="install">${icon('download-simple')}Instalar la app</button>`}</section></div></section>`,
+  { edit: () => editMe(() => profile(true)), slot: v => pickTrophy(+v), stats: () => go('estadisticas'), awards: () => go('logros'), snd: () => { state.sound = !state.sound; save(); sound('tap'); profile(true); }, gfx: () => { setLight(!lightMode()); profile(true); toast(lightMode() ? 'Gráficos ligeros activados' : 'Gráficos normales activados'); }, install });
   if (y) { $('.page', view).classList.add('still'); scrollTo(0, y); }
 }
 
