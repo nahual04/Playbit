@@ -10,7 +10,7 @@ import { waving } from './models.js';
 import './pics.js';
 
 /** Juegos de fondo claro, con el texto oscuro. */
-export const LIGHT = new Set(['math', 'count', 'shadow']);
+export const LIGHT = new Set(['math', 'count', 'shadow', 'soup', 'cross']);
 const shell = g => `game g-${g}${LIGHT.has(g) ? ' g-light' : ''}`;
 const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
 let closing = null; // sesión de voz que aún se está cerrando
@@ -277,6 +277,7 @@ export function playRound({ el, game, cfg, seed, versus, onScore, onEnd, onQuit 
 }
 
 /* ================= sudoku ================= */
+// Sin límite de jugadas: equivocarse solo resta puntos; la partida termina al completar el tablero o al acabarse el tiempo
 export function playSudoku({ el, cfg, seed, resume, versus, onSave, onScore, onEnd, onQuit }) {
   const g = makeSudoku(cfg, seed), { n, bh, bw } = SIZES[cfg.size], N = n * n;
   const s = resume || { vals: [...g.puzzle], notes: Array(N).fill(0), errors: 0, hints: 0, ms: 0 };
@@ -284,7 +285,7 @@ export function playSudoku({ el, cfg, seed, resume, versus, onSave, onScore, onE
   const HINTS = 3, total = cfg.secs, ms0 = s.ms;
   const spent = () => ms0 + clk.spent, worth = () => sudokuScore(cfg.points, s.errors, s.hints);
   mount(el, `<section class="game g-sudoku"><header class="bar"><button class="round" data-do="quit" aria-label="Salir del juego">${icon('x')}</button>
-      <h1>Sudoku ${n} × ${n}<small>Nivel ${cfg.level}</small></h1>${heartsHtml(LIVES - s.errors)}<span class="tag pts"><b></b> pts</span></header>${timeHtml}
+      <h1>Sudoku ${n} × ${n}<small>Nivel ${cfg.level}</small></h1><span class="tag pts"><b></b> pts</span></header>${timeHtml}
     <div class="sdk"><div class="board" style="--n:${n}" role="grid" aria-label="Tablero de sudoku">${g.puzzle.map((v, i) => {
       const x = i % n, y = (i / n) | 0; return `<button class="c${v ? ' fix' : ''}${x % bw === bw - 1 && x < n - 1 ? ' br' : ''}${y % bh === bh - 1 && y < n - 1 ? ' bb' : ''}" data-i="${i}" tabindex="-1"></button>`; }).join('')}</div>
     <div class="ctl"><div class="tools"><button data-do="undo">${icon('arrow-counter-clockwise')}<span>Deshacer</span></button><button data-do="erase">${icon('eraser')}<span>Borrar</span></button><button data-do="notes" aria-pressed="false">${icon('pencil-simple')}<span>Notas</span></button><button data-do="hint">${icon('lightbulb')}<span>Pista <b class="hn"></b></span></button></div>
@@ -316,7 +317,7 @@ export function playSudoku({ el, cfg, seed, resume, versus, onSave, onScore, onE
     if (noting && v) { if (!s.vals[sel]) s.notes[sel] ^= 1 << v; }
     else {
       s.vals[sel] = v; if (!v) s.notes[sel] = 0;
-      if (v && v !== g.solution[sel]) { s.errors++; sound('no'); const left = LIVES - s.errors; $('.hearts', el).outerHTML = heartsHtml(left); $$('.hearts i', el)[left].classList.add('gone'); tip.textContent = `Ese no va ahí. ${left === 1 ? 'Te queda 1 oportunidad.' : `Te quedan ${left} oportunidades.`}`; if (!left) { draw(); return fail('Sin oportunidades'); } }
+      if (v && v !== g.solution[sel]) { s.errors++; sound('no'); tip.textContent = 'Ese no va ahí. Prueba con otro.'; } 
       else if (v) { sound('key'); tip.textContent = ''; s.notes = s.notes.map((m, i) => (peers(i, sel) ? m & ~(1 << v) : m)); }
     }
     draw(); persist(); check();

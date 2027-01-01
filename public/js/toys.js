@@ -54,9 +54,12 @@ register({
     [[0.75, 3, RED], [0.25, 5, GOLD], [-0.25, 2, GRN], [-0.75, 4, BLUE]].map(([y, n, c]) => [mesh(cyl(0.035, 0.035, 2.2, 5), '#cfd7e8', [0, y, 0], [0, 0, R]), Array.from({ length: n }, (_, i) => mesh(ball(0.2, 1), c, [-0.84 + i * 0.4, y, 0]))])),
   'card-shadow': () => group(at(shadowOf(build('avatar:gato')), [0.6, 0.25, -0.9], [0, -0.1, 0], 1.15), at(build('avatar:gato'), [-0.4, -0.15, 0.4], [0, 0.2, 0], 0.95)),
   'card-series': () => group([['bola-rojo', -0.75, 0.95], ['cubo-azul', 0.55, 0.75], ['bola-rojo', -0.65, -0.35], ['cubo-azul', 0.65, -0.55]].map(([k, x, y]) => at(build('pieza-' + k), [x, y, 0], [], 0.5)), at(build('pieza-estrella-amarillo'), [-0.05, -1.35, 0.4], [], 0.45)),
-'card-words': () => { const g = gallows(); at(g.group, [0, 0, 0], [0.05, -0.15, 0]); return group(g.group); },
+  'card-soup': () => { const t = 'SOLAPEUNAMRI', on = [0, 1, 2]; return group(mesh(chip(2.75, 3.45, 0.3, 0.12), '#2f6b1f', [0, 0, -0.2]), [...t].map((l, i) => { const x = (i % 3) * 0.84 - 0.84, y = 1.26 - Math.floor(i / 3) * 0.84, h = on.includes(i); return [mesh(chip(0.76, 0.76, h ? 0.5 : 0.26, 0.08), h ? GOLD : '#fffdf2', [x, y, h ? 0.1 : 0]), decal(l, 0.6, [x, y, h ? 0.36 : 0.14], [0, 0, 0], { size: 0.84, font: 900, fg: INK })]; }),
+    at(group(mesh(tor(0.62, 0.13, Math.PI * 2, 16), RED), mesh(cyl(0.13, 0.17, 1, 8), WOOD, [0, -1.15, 0])), [0.5, -0.55, 0.75], [0, 0, 0.7])); },
+  'card-cross': () => group([['G', -1, 1], ['A', 0, 1], ['T', 1, 1], ['O', 2, 1], ['Z', 0, 2], ['U', 0, 0], ['L', 0, -1], ['U', 1, -1], ['N', 2, -1], ['A', 3, -1]].map(([l, x, y], i) => { const X = (x - 1) * 0.72, Y = (y - 0.5) * 0.72, c = x === 0 ? GOLD : y === 1 ? '#7ad0ff' : PINK; return [mesh(chip(0.68, 0.68, 0.42, 0.08), c, [X, Y, 0]), decal(l, 0.56, [X, Y, 0.23], [0, 0, 0], { size: 0.84, font: 900, fg: INK })]; }), at(build('pencil'), [0.95, 0.95, 0.5], [0, 0, 0.5], 0.5)),
+  'card-words': () => { const g = gallows(); at(g.group, [0, 0, 0], [0.05, -0.15, 0]); return group(g.group); },
 });
 registerMedals({
   memoria: () => medal('#6b3fd4', '#e3d8ff', build('card-memory'), 0.72, [0, 0, 0]), contar: () => medal('#c9501a', '#ffe3c9', build('manzana'), 0.62), sombra: () => medal('#2b2f77', '#cdd2ff', build('avatar:gato'), 0.68, [0, 0.2, 0]),
-  serie: () => medal('#067f86', '#c9f5f2', build('pieza-estrella-amarillo'), 0.62), letras: () => medal('#c9327a', '#ffd9ea', block('A', RED), 0.58, [0.2, -0.4, 0]),
+  serie: () => medal('#067f86', '#c9f5f2', build('pieza-estrella-amarillo'), 0.62), sopa: () => medal('#3f7d1f', '#e6f7c4', build('card-soup'), 0.7, [0, 0, 0]), cruci: () => medal('#8a4b12', '#ffe9c4', build('card-cross'), 0.72, [0, 0, 0]), letras: () => medal('#c9327a', '#ffd9ea', block('A', RED), 0.58, [0.2, -0.4, 0]),
 });

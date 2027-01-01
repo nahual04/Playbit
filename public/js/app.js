@@ -8,6 +8,8 @@ import { playRound, playSudoku, playMemory, LIGHT } from './play.js';
 import { playDrive } from './drive.js';
 import { playAir } from './air.js';
 import { playHang } from './hang.js';
+import { playSoup, playCross } from './letras.js';
+import { soupLevel, crossLevel } from './palabras.js';
 import { lobby, playBoard, sketch, rewind } from './express.js';
 import { SECS, WON, seatOf } from './match.js';
 import { LENGTHS, LEVELS, THEMES, MAPS, mapsFor, themesOf, duelText, duelName } from './board.js';
@@ -34,12 +36,15 @@ const GAMES = {
   shadow: { name: 'Sombras', card: 'card-shadow', cap: '¿De quién es?' },
   series: { name: 'Series', card: 'card-series', cap: '¿Qué sigue?' },
   words: { name: 'Ahorcado', card: 'card-words', cap: 'Palabras y frases' },
+  soup: { name: 'Sopa de letras', card: 'card-soup', cap: 'Busca las palabras' },
+  cross: { name: 'Crucigrama', card: 'card-cross', cap: 'Lee la pista y escribe' },
   drive: { name: 'Volantazo', card: 'card-drive', cap: 'Esquiva y acelera' },
   air: { name: 'Escuadrón', card: 'card-air', cap: 'Combate en el aire' },
   board: { name: 'Sabelotodo', card: 'card-board', cap: 'Tablero, dado y preguntas' },
 };
-const ORDER = ['math', 'flags', 'board', 'drive', 'air', 'words', 'trivia', 'sudoku', 'memory', 'count', 'shadow', 'series', 'versus'];
-const WHOLE = { sudoku: 'sudoku', memory: 'memory', drive: 'gas', air: 'kills' }; // juegos de una sola partida entera, sin preguntas: contador de completados
+const ORDER = ['math', 'flags', 'board', 'drive', 'air', 'words', 'soup', 'cross', 'trivia', 'sudoku', 'memory', 'count', 'shadow', 'series', 'versus'];
+const TABLES = { soup: soupLevel, cross: crossLevel }; // tableros de palabras
+const WHOLE = { sudoku: 'sudoku', soup: 'soup', cross: 'cross', memory: 'memory', drive: 'gas', air: 'kills' }; // juegos de una sola partida entera, sin preguntas: contador de completados
 const shade = g => (LIGHT.has(g) ? ' k-light' : '');
 const endless = g => g === 'drive' || g === 'air'; // sin niveles: dura lo que aguantes
 /** Marca de un reto: puntos, salvo en Escuadrón, que es tiempo (en décimas de segundo), y en Sabelotodo, que es la casilla o los turnos. */
@@ -150,13 +155,13 @@ function levels(g) {
   const at = state.levels[g], sv = g === 'sudoku' ? state.sudokuSave : null;
   const tile = (_, i) => {
     const n = i + 1, open = n <= at, st = state.stars[g][n] || 0, l = g === 'sudoku' && sudokuLevel(n);
-    const sub = l ? `${l.size} × ${l.size}` : g === 'memory' ? `${memoryLevel(n).pairs} parejas` : g === 'words' ? (n < 6 ? 'Palabras' : 'Frases') : `+${pointsFor(n)} por acierto`;
+    const sub = l ? `${l.size} × ${l.size}` : g === 'memory' ? `${memoryLevel(n).pairs} parejas` : g === 'words' ? (n < 6 ? 'Palabras' : 'Frases') : TABLES[g] ? `${TABLES[g](n).words} palabras` : `+${pointsFor(n)} por acierto`;
     return `<button class="lvc l${n}${open ? '' : ' locked'}${n === at && !st ? ' now' : ''}" style="--i:${i}" data-do="${open ? 'lv' : 'no'}" data-v="${n}" ${open ? '' : 'aria-disabled="true"'} aria-label="Nivel ${n}${open ? (st ? `, ${st} de 3 estrellas` : '') : ', bloqueado'}"><b>${n}</b>${open ? starsHtml(st) : `<span class="lk">${icon('lock')}</span>`}<small>${n === 1 ? 'Fácil' : n === TOP ? 'El más difícil' : sub}</small></button>`;
   };
   mount(view, `<section class="page levels k-${g}${shade(g)}"><header><a class="round" href="#inicio" aria-label="Volver al inicio">${icon('arrow-left')}</a><div><h1>${GAMES[g].name}</h1><p>${at === TOP && state.stars[g][TOP] ? '¡Todos los niveles completados!' : `Vas por el nivel ${at} de ${TOP}`}</p></div>${canvas(GAMES[g].card, { zoom: 1.12, sway: 0.4 }, 'hd3')}</header>
     ${sv ? `<button class="resume" data-do="resume">${icon('play')}<span><b>Continuar nivel ${sv.level}</b><small>Llevas ${clock(sv.s.ms)}</small></span></button>` : ''}
     <div class="lvgrid">${Array.from({ length: TOP }, tile).join('')}</div>
-    <p class="rule"><span>${icon('heart')}${LIVES} oportunidades</span><span>${icon('timer')}Contra el reloj</span></p></section>`,
+    <p class="rule"><span>${g === 'sudoku' || TABLES[g] ? `${icon('check')}Intentos sin límite` : `${icon('heart')}${LIVES} oportunidades`}</span><span>${icon('timer')}Contra el reloj</span></p></section>`,
   { lv: (v, b) => { b.classList.add('go'); sound('go'); setTimeout(() => current === 'niveles' && play(g, { level: +v }), calm() ? 0 : 260); },
     no: (v, b) => { sound('no'); if (!calm()) b.animate([{ transform: 'none' }, { transform: 'translateX(-7px)' }, { transform: 'translateX(7px)' }, { transform: 'none' }], 260); toast(`Completa el nivel ${v - 1} para abrirlo`); },
     resume: () => play('sudoku', { level: sv.level }, { resume: sv }) });
@@ -174,13 +179,14 @@ function play(g, cfg, { seed = newSeed(), code, resume } = {}) {
       { stay: () => s.close(), leave: () => { s.close(); go(exit); } }, { label: 'Salir de la partida' });
   };
   const common = { el: view, seed, versus: !!code, onQuit: quit, onScore: code ? p => { state.vs[code] = p; save(); } : null };
-  if (code) common.onScore({ score: 0, correct: 0, total: g === 'sudoku' || endless(g) ? 1 : g === 'words' ? HANG_LEN : g === 'memory' ? memoryLevel(cfgLevel(cfg)).pairs : 10, ms: 0 });
+  if (code) common.onScore({ score: 0, correct: 0, total: g === 'sudoku' || endless(g) ? 1 : g === 'words' ? HANG_LEN : TABLES[g] ? TABLES[g](cfgLevel(cfg)).words : g === 'memory' ? memoryLevel(cfgLevel(cfg)).pairs : 10, ms: 0 });
   const end = r => { playing = false; r.record = endless(g) && (r.mark ?? r.points) > state.best[g]; const out = record({ game: g, level: cfgLevel(cfg), versus: !!code, ...r }); if (g === 'sudoku' && !code) { state.sudokuSave = null; save(); } finish(g, cfg, r, out, code); sync(); };
   if (g === 'sudoku') {
     const l = sudokuLevel(cfg.level);
     cleanup = playSudoku({ ...common, cfg: l, seed: resume?.seed || seed, resume: resume?.s, onSave: code ? null : s => { state.sudokuSave = { level: cfg.level, seed: resume?.seed || seed, s }; save(); }, onEnd: end });
   } else if (g === 'memory') cleanup = playMemory({ ...common, cfg: memoryLevel(cfgLevel(cfg)), onEnd: end });
   else if (g === 'words') cleanup = playHang({ ...common, cfg, onEnd: end });
+  else if (TABLES[g]) cleanup = (g === 'soup' ? playSoup : playCross)({ ...common, cfg: TABLES[g](cfgLevel(cfg)), onEnd: end });
   else if (endless(g)) { try { cleanup = (g === 'air' ? playAir : playDrive)({ ...common, onEnd: end }); } catch (e) { console.error(e); if (code) { delete state.vs[code]; save(); } broken(exit); } }
   else cleanup = playRound({ ...common, game: g, cfg, onEnd: end });
 }
@@ -220,7 +226,7 @@ function finish(g, cfg, r, out, code) {
   cleanup?.(); cleanup = null; if (code) { state.vs[code] = { score: r.mark ?? r.points, correct: r.correct, total: r.total, ms: r.ms }; save(); }
   const lv = cfgLevel(cfg), run = endless(g), air = g === 'air', title = run ? (r.record ? '¡Nuevo récord!' : air ? '¡Buen vuelo!' : '¡Qué carrera!') : !r.done ? '¡Casi!' : r.stars === 3 ? '¡Perfecto!' : r.stars === 2 ? '¡Muy bien!' : '¡Superado!';
   const sub = air ? `Aguantaste ${lasted(r.mark)}, récord ${lasted(state.best.air)}` : run ? `${r.km.toFixed(1)} km, récord ${num(state.best.drive)}` : !r.done ? (WHOLE[g] && !r.out ? 'El tablero se quedó a medias' : 'Te quedaste sin oportunidades') : out.opened ? `Nivel ${out.opened} desbloqueado` : `${GAMES[g].name}, nivel ${lv} completado`;
-  const detail = air ? [['timer', 'Tiempo', clock(r.ms)], ['target', 'Derribos', r.kills], ['trophy', 'Récord', lasted(state.best.air)]] : run ? [['timer', 'Tiempo', clock(r.ms)], ['fire', 'Gasolina', r.cans], ['trend-up', 'Rebasados', r.passed]] : g === 'sudoku' ? [['timer', 'Tiempo', clock(r.ms)], ['x', 'Errores', r.errors], ['lightbulb', 'Pistas', r.hints]] : g === 'memory' ? [['cards', 'Parejas', `${r.correct}/${r.total}`], ['timer', 'Tiempo', clock(r.ms)], ['x', 'Fallos', r.misses]] : [['target', 'Aciertos', `${r.correct}/${r.total}`], ['timer', 'Tiempo', clock(r.ms)], ['fire', 'Racha', state.streak]];
+  const detail = air ? [['timer', 'Tiempo', clock(r.ms)], ['target', 'Derribos', r.kills], ['trophy', 'Récord', lasted(state.best.air)]] : run ? [['timer', 'Tiempo', clock(r.ms)], ['fire', 'Gasolina', r.cans], ['trend-up', 'Rebasados', r.passed]] : g === 'sudoku' ? [['timer', 'Tiempo', clock(r.ms)], ['x', 'Errores', r.errors], ['lightbulb', 'Pistas', r.hints]] : TABLES[g] ? [['list-checks', 'Palabras', `${r.correct}/${r.total}`], ['timer', 'Tiempo', clock(r.ms)], ['lightbulb', g === 'soup' ? 'Pistas' : 'Letras pedidas', r.hints]] : g === 'memory' ? [['cards', 'Parejas', `${r.correct}/${r.total}`], ['timer', 'Tiempo', clock(r.ms)], ['x', 'Fallos', r.misses]] : [['target', 'Aciertos', `${r.correct}/${r.total}`], ['timer', 'Tiempo', clock(r.ms)], ['fire', 'Racha', state.streak]];
   const L = levelInfo(state.points), more = !run && !code && r.done && lv < TOP;
   mount(view, `<section class="end ${r.done ? 'won' : 'lost'} e-${g} wait"><div class="rays" aria-hidden="true"></div>
     <div class="ea"><h1>${title}</h1><p class="lime">${sub}</p>

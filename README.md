@@ -1,6 +1,6 @@
 # playbit
 
-PWA de minijuegos: banderas (verdadero/falso deslizando, 3 opciones, voz), trivia, mates, sudoku, cinco juegos para niños de 5 a 10 años (parejas, contar, sombras, series y palabras) y retos entre jugadores. Se adapta a móvil, tableta y ordenador, en vertical y apaisado.
+PWA de minijuegos: banderas (verdadero/falso deslizando, 3 opciones, voz), trivia, mates, sudoku, sopa de letras, crucigrama, cinco juegos para niños de 5 a 10 años (parejas, contar, sombras, series y palabras) y retos entre jugadores. Se adapta a móvil, tableta y ordenador, en vertical y apaisado.
 
 ## Ejecutar
 
@@ -33,6 +33,7 @@ Al cambiar archivos de `flags`, `fonts` o `icons`, sube la versión `V` de `publ
 - `core.js` puntos, niveles, generadores de preguntas y sudoku (sin interfaz, con pruebas)
 - `trivia.js` preguntas: añade filas `[dificultad, imagen, pregunta, correcta, 3 incorrectas]`
 - `kids.js` juegos infantiles: dibujos con su palabra (`ROWS`) y generadores de preguntas; `toys.js` sus modelos 3D
+- `palabras.js` palabras, pistas y generadores de la sopa de letras y el crucigrama (sin interfaz, con pruebas); `letras.js` las dos pantallas
 - `frases.js` palabras y frases del ahorcado, un bloque por nivel (sin interfaz, con pruebas); `hang.js` la partida
 - `squad.js` oleadas con semilla y simulación de Escuadrón (sin interfaz, con pruebas); `aircraft.js` aviones, premios y mar en 3D; `air.js` la partida; `sparks.js` explosiones compartidas con Volantazo
 - `trivia.js` y `trivia-mas.js` 360 preguntas de trivia, 120 por dificultad
@@ -48,7 +49,7 @@ Al cambiar archivos de `flags`, `fonts` o `icons`, sube la versión `V` de `publ
 ## Reglas
 
 - Cada juego tiene 10 niveles. Completar uno abre el siguiente; se ganan de 1 a 3 estrellas según los fallos.
-- Hay 3 oportunidades y tiempo límite por pregunta (en sudoku, por tablero). Al agotar las oportunidades se pasa al resultado; se conservan los puntos ganados, pero el nivel no se completa.
+- Hay 3 oportunidades y tiempo límite por pregunta. Sudoku, sopa de letras y crucigrama no tienen oportunidades: se intenta cuanto haga falta mientras quede tiempo para el tablero. Al agotar las oportunidades se pasa al resultado; se conservan los puntos ganados, pero el nivel no se completa.
 - Las rondas mezclan los tipos de pregunta: banderas (deslizar, opciones, voz), mates (elegir, escribir, las 4 operaciones), trivia (todos los temas).
 - Los juegos infantiles leen la pregunta en voz alta (si el sonido está activado) y tienen un botón para repetirla. Parejas tiene 3 oportunidades y tiempo: un fallo cuesta una solo si era evitable (la segunda carta, o la pareja de la primera, ya se había volteado). Además resta puntos a partir de cierto número de fallos.
 - Las rondas en solitario no repiten preguntas hasta agotar las del nivel (el historial se guarda en el dispositivo). En los retos, todos reciben las mismas, y el reto muestra el lugar de cada jugador según sus puntos.
@@ -57,6 +58,7 @@ Al cambiar archivos de `flags`, `fonts` o `icons`, sube la versión `V` de `publ
 - Sabelotodo: de 2 a 6 jugadores (personas o la app) en el mismo dispositivo, cada uno con su dificultad (Fácil, Medio y Difícil para toda la familia; Experto, Maestro y Genio para adultos, en `expertos.js`). Cada duración tiene tres mapas (`MAPS` en `board.js` y su paisaje, `LANDS`, en `boardscene.js`): Vuelta al mundo en todas, Playa y Desierto en la corta, Montaña nevada y Ciudad en la media, Espacio y Selva en la larga. Se eligen los temas (al menos uno; por defecto, los 8). Si acierta la pregunta conserva el avance; si falla, vuelve a donde estaba. Cada jugador tira una vez por turno. Las señales verdes adelantan y las rojas atrasan sin preguntar, y para ganar hay que responder la pregunta final. La partida se guarda sola; los nombres de los invitados no salen del dispositivo. Solo suma puntos el dueño del perfil (20 por acierto en cualquier dificultad y 50 por ganar). En los retos se juega por turnos entre varios dispositivos (`match.js`): el servidor guarda la partida, tira el dado, hace la pregunta y la corrige, así que se puede salir y volver en cualquier momento. Hay 30 segundos por pregunta, gana quien llega primero a la meta y los puntos se suman al terminar. En un reto abierto se puede entrar hasta la tercera ronda; abandonar cuenta como derrota.
 - Notificaciones: la campanita del inicio reúne los retos por aceptar, los turnos pendientes y las novedades. Los avisos push usan Web Push sin servicios de pago (`push.js`): las claves se crean solas la primera vez y viven en la base, nunca en el repositorio. En iPhone y iPad solo llegan con la app en la pantalla de inicio. GitHub Pages no tiene avisos.
 - Un perfil en varios dispositivos: Perfil > Unir o pasar mi perfil da un código de un solo uso; si el otro dispositivo ya tenía perfil, el servidor junta puntos, semanas, retos y progreso (`progress.js`). La sesión se guarda también en una cookie, y en iPhone la app instalada desde Safari lleva una llave para abrir el mismo perfil.
+- Sopa de letras: un tema por tablero; se desliza el dedo o se tocan la primera y la última letra. Crucigrama: pista, teclado y letras de ayuda. Los puntos se reparten entre las palabras y cada pista resta (15 % y 8 %), con un mínimo del 40 %. En los retos todos reciben el mismo tablero.
 - Ahorcado: 5 respuestas por ronda, palabras del nivel 1 al 5 y frases del 6 al 10. Seis letras falladas gastan una oportunidad; cada letra fallada resta un 8 % del premio. Los acentos no cuentan y la Ñ es otra letra. Su identificador interno sigue siendo `words`.
 - Voz: vale el nombre del país dentro de una frase y se toleran errores de escucha parecidos (b/v, s/z, h...). El silencio o el ruido no gastan intento; dos países equivocados, sí. Usa el reconocimiento del navegador (Chrome, Edge y Safari); si no existe o no hay permiso, se escribe.
 - Puntos por acierto: 10 en el nivel 1 y 5 más por nivel. Verdadero o falso × 0,6; escribir × 1,4; voz × 1,6.

@@ -6,12 +6,12 @@ import { PRIZE, WIN } from './board.js';
 
 const KEY = 'playbit:v1';
 const game = () => ({ rounds: 0, answered: 0, correct: 0, points: 0 });
-const IDS = ['flags', 'trivia', 'math', 'sudoku', 'memory', 'count', 'shadow', 'series', 'words', 'drive', 'air', 'board'];
+const IDS = ['flags', 'trivia', 'math', 'sudoku', 'memory', 'count', 'shadow', 'series', 'words', 'soup', 'cross', 'drive', 'air', 'board'];
 const each = f => Object.fromEntries(IDS.map(k => [k, f()]));
 const fresh = () => ({
   name: 'Jugador ' + (100 + Math.floor(Math.random() * 900)), named: false, avatar: ['zorro', 'robot', 'dino', 'pan', 'gato', 'hongo'][Math.floor(Math.random() * 6)], points: 0,
   games: each(game),
-  count: { hardFlags: 0, voice: 0, swipePerfect: 0, triviaPerfect: 0, hardMath: 0, sudoku: 0, sudoku9: 0, memory: 0, gas: 0, kills: 0, board: 0, sent: 0, wins: 0, losses: 0 },
+  count: { hardFlags: 0, voice: 0, swipePerfect: 0, triviaPerfect: 0, hardMath: 0, sudoku: 0, sudoku9: 0, memory: 0, soup: 0, cross: 0, gas: 0, kills: 0, board: 0, sent: 0, wins: 0, losses: 0 },
   streak: 0, bestStreak: 0, days: {}, weeks: {}, ms: 0,
   v: 2, levels: each(() => 1), stars: each(() => ({})), sudokuSave: null, best: { drive: 0, half: true, air: 0 }, ach: {}, shelf: Array(6).fill(null), vs: {}, seenVs: {}, sound: true, queue: [],
 });
@@ -97,6 +97,8 @@ export const ACHIEVEMENTS = [
   ['sombra', 'Cazasombras', 'Acierta 30 sombras', () => G('shadow').correct, 30],
   ['serie', 'En orden', 'Completa 30 series', () => G('series').correct, 30],
   ['letras', 'Buena letra', 'Adivina 30 palabras o frases', () => G('words').correct, 30],
+  ['sopa', 'Ojo de lince', 'Completa 5 sopas de letras', () => C().soup, 5],
+  ['cruci', 'Cruzapalabras', 'Completa 5 crucigramas', () => C().cross, 5],
   ['gasolina', 'Depósito lleno', 'Recoge 100 botes de gasolina', () => C().gas, 100],
   ['volante', 'As del volante', 'Consigue 100 puntos en una carrera', () => state.best.drive, 100],
   ['piloto', 'As del cielo', 'Aguanta 2 minutos en Escuadrón', () => Math.floor(state.best.air / 10), 120],
@@ -150,7 +152,7 @@ export function record({ game: id, level, versus, points, correct, total, ms, lo
   if (id === 'trivia' && perfect) c.triviaPerfect++;
   if (id === 'math' && perfect && level >= 7) c.hardMath++;
   if (id === 'sudoku' && correct) { c.sudoku++; if (sudoku.size === 9) c.sudoku9++; }
-  if (id === 'memory' && done) c.memory++;
+  if (['memory', 'soup', 'cross'].includes(id) && done) c[id]++;
   if (id === 'board' && won) c.board++;
   if (id === 'drive') { c.gas += cans; state.best.drive = Math.max(state.best.drive, points); }
   if (id === 'air') { c.kills += kills; state.best.air = Math.max(state.best.air, mark); } // décimas de segundo

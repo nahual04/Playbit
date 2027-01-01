@@ -229,3 +229,25 @@ test('dibujo sin tarjeta gráfica: tapa lo de atrás, recorta lo que pasa tras l
   floor.material.color.set('#00ff00'); scene.fog = new T.Fog('#ff0000', 20, 60); r.render(scene, cam);
   assert.deepEqual(at(2, 38), [0, 255, 0, 255]); assert.deepEqual(at(2, 20), [255, 0, 0, 255]); assert.equal(at(2, 30)[2], 0);
 });
+test('sopa de letras: todas las palabras están, una sola vez, y no se repite tema', async () => {
+  const P = await import('../public/js/palabras.js');
+  for (let lv = 1; lv <= c.TOP; lv++) {
+    const L = P.soupLevel(lv); assert.ok(L.points <= 900);
+    for (let s = 0; s < 12; s++) {
+      const g = P.makeSoup(lv, s); assert.ok(new Set(g.words.map(w => w.cells[1] - w.cells[0])).size >= Math.min(4, L.dirs.length)); assert.equal(g.words.length, L.words); assert.equal(g.grid.length, L.size ** 2); assert.ok(g.grid.every(x => /^[A-ZÑ]$/.test(x)));
+      for (const w of g.words) { assert.equal(P.find(g.grid, g.size, w.word), 1, w.word); assert.equal(w.cells.map(i => g.grid[i]).join(''), w.word); assert.deepEqual(P.ray(g.size, w.cells[0], w.cells.at(-1)), w.cells); }
+    }
+    assert.deepEqual(P.makeSoup(lv, 'x'), P.makeSoup(lv, 'x')); const a = P.makeSoup(lv, 1).theme; assert.notEqual(P.makeSoup(lv, 1, [a]).theme, a);
+  }
+});
+test('crucigrama: completo, conectado y sin letras pegadas que no sean palabra', async () => {
+  const P = await import('../public/js/palabras.js'); const all = P.CROSS.flat(); assert.equal(new Set(all.map(w => w.word)).size, all.length); assert.equal(new Set(all.map(w => w.clue)).size, all.length);
+  for (const w of all) { assert.match(w.word, /^[A-ZÑ]{3,12}$/); assert.ok(w.clue && !plain(w.clue).split(/[^A-ZÑ]+/).includes(w.word), w.text); }
+  for (let lv = 1; lv <= c.TOP; lv++) for (let s = 0; s < 8; s++) {
+    const L = P.crossLevel(lv), x = P.makeCross(lv, s), at = (a, b) => (a < 0 || b < 0 || a >= x.w || b >= x.h ? '' : x.cells[b * x.w + a]); assert.equal(x.words.length, L.words); assert.ok(x.w <= L.size && x.h <= L.size);
+    const runs = []; for (let b = 0; b < x.h; b++) for (let a = 0; a < x.w; a++) for (const [dx, dy] of [[1, 0], [0, 1]]) if (at(a, b) && !at(a - dx, b - dy) && at(a + dx, b + dy)) { let t = ''; for (let i = 0; at(a + dx * i, b + dy * i); i++) t += at(a + dx * i, b + dy * i); runs.push(t); }
+    assert.deepEqual(runs.sort(), x.words.map(w => w.word).sort());
+    const seen = new Set([0]); for (let k = 0; k < x.words.length; k++) x.words.forEach((w, i) => { if ([...seen].some(j => x.words[j].cells.some(q => w.cells.includes(q)))) seen.add(i); }); assert.equal(seen.size, x.words.length);
+  }
+  assert.equal(P.lettersScore(100, 5, 10, 0, 0.1), 50); assert.equal(P.lettersScore(100, 10, 10, 50, 0.1), 40);
+});
