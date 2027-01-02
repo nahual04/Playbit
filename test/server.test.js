@@ -79,7 +79,7 @@ test('retos de Golazo y Minigolf: los dos mandan su resultado y queda ordenado',
   const a = await player('Gala'), b = await player('Hugo');
   for (const [game, total] of [['soccer', 5], ['golf', 3]]) {
     const c = (await call('POST', '/api/challenges', { token: a.token, body: { game, cfg: { level: 3 }, target: b.id } })).data, send = (p, score) => call('POST', `/api/challenges/${c.code}/result`, { token: p.token, body: { score, correct: 2, total, ms: 1000 } });
-    assert.equal((await send(a, 901)).status, 400); await send(a, 120); assert.deepEqual((await send(b, 200)).data.results.map(r => r.score).sort(), [120, 200]);
+    assert.equal((await send(a, game === 'golf' ? 1801 : 901)).status, 400); await send(a, 120); assert.deepEqual((await send(b, 200)).data.results.map(r => r.score).sort(), [120, 200]);
     assert.equal((await call('POST', '/api/sync', { token: a.token, body: { name: 'Gala', avatar: 'gato', rounds: [{ id: 'z' + game, game, points: 120, at: Date.now() }] } })).status, 200);
   }
 });

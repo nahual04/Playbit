@@ -44,9 +44,10 @@ export const SCHEMA = [
 
 const GAMES = ['flags', 'trivia', 'math', 'sudoku', 'memory', 'count', 'shadow', 'series', 'words', 'soup', 'cross', 'drive', 'air', 'board', 'soccer', 'golf'];
 const MAX_ROUND = 900; // techo de una ronda perfecta del nivel 10
+const MAX_GOLF = 1800; // tres hoyos en uno del nivel 10
 const MAX_ENDLESS = 1000; // Volantazo y Escuadrón no tienen fin: tope de una partida (MAX en road.js, MAX_AIR en squad.js)
 const MAX_MARK = 36000; // en los retos de Escuadrón la marca es el tiempo, en décimas de segundo
-const roundCap = g => (g === 'drive' || g === 'air' ? MAX_ENDLESS : MAX_ROUND), markCap = g => (g === 'air' ? MAX_MARK : g === 'board' ? 100 : roundCap(g)); // en Sabelotodo la marca es la casilla
+const roundCap = g => (g === 'drive' || g === 'air' ? MAX_ENDLESS : g === 'golf' ? MAX_GOLF : MAX_ROUND), markCap = g => (g === 'air' ? MAX_MARK : g === 'board' ? 100 : roundCap(g)); // en Sabelotodo la marca es la casilla
 const askCap = g => (g === 'board' ? 30 : g === 'soup' || g === 'cross' ? 20 : 10);
 const MAX_BODY = 65536;
 const MAX_SAVE = 48000, MAX_SUBS = 10;

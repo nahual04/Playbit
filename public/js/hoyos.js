@@ -6,8 +6,10 @@ const STEP = 1 / 240, TURN = 2.5, clamp = (v, a, b) => Math.max(a, Math.min(b, v
 //             curvas    arena  topes  bolos  huecos  vaivén  molino (los que puede haber en cada nivel)
 const PLAN = [[0, 1], [1, 1, 'arena'], [1, 2, 'tope'], [1, 2, 'arena', 'bolos'], [2, 2, 'hueco', 'arena'], [2, 3, 'vaiven', 'tope'], [2, 3, 'molino', 'arena'], [2, 3, 'hueco', 'vaiven', 'bolos'], [3, 4, 'molino', 'hueco', 'tope'], [3, 4, 'molino', 'vaiven', 'hueco', 'bolos', 'arena']];
 export const golfStars = diff => (diff <= 0 ? 3 : diff <= HOLES ? 2 : 1);
-/** Puntos de una ronda: cada hoyo vale más cuantos menos golpes. list = [{ par, hits, in }] */
-export const golfPoints = (level, list) => Math.round(pointsFor(level) * Math.min(16, list.reduce((s, h) => s + (h.in ? Math.max(1, 4 + h.par - h.hits) : 0), 0)));
+/** Premio extra por cada hoyo en uno. */
+export const aceBonus = level => 5 * pointsFor(level);
+/** Puntos de una ronda: cada hoyo vale más cuantos menos golpes, y los hoyos en uno llevan premio aparte. list = [{ par, hits, in }] */
+export const golfPoints = (level, list) => Math.round(pointsFor(level) * Math.min(16, list.reduce((s, h) => s + (h.in ? Math.max(1, 4 + h.par - h.hits) : 0), 0))) + aceBonus(level) * list.filter(h => h.in && h.hits === 1).length;
 
 /** Eje del campo: tramos rectos y curvas. Devuelve null si se pisa a sí mismo o no cabe. */
 function trail(r, turns) {

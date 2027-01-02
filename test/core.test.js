@@ -277,7 +277,7 @@ test('Minigolf: misma semilla, mismos hoyos; la salida y el hoyo quedan dentro y
       for (const [a, p] of [[0.3, 1], [2, 0.6], [4.4, 1]]) { const g = playHole(h); g.hit(a, p); let n = 0; while (n++ < 1200 && !g.tick(1 / 60).some(e => ['rest', 'in', 'splash'].includes(e.e))); assert.ok(n < 1200, 'la bola no se detuvo'); assert.ok(g.out || g.inside(g.x, g.z), 'atravesó un borde'); }
     }
   }
-  assert.ok(golfPoints(10, Array(3).fill({ par: 6, hits: 1, in: true })) <= 900); assert.equal(golfPoints(1, [{ par: 3, hits: 8, in: false }]), 0);
+  assert.ok(golfPoints(10, Array(3).fill({ par: 7, hits: 1, in: true })) <= 1800); assert.ok(golfPoints(1, [{ par: 2, hits: 1, in: true }]) >= 2 * golfPoints(1, [{ par: 2, hits: 2, in: true }])); assert.equal(golfPoints(1, [{ par: 3, hits: 8, in: false }]), 0);
 });
 test('cada logro tiene id y nombre propios y su medalla', async () => {
   const { readFileSync, readdirSync } = await import('node:fs'), dir = new URL('../public/js/', import.meta.url), src = readFileSync(new URL('store.js', dir), 'utf8');
@@ -292,4 +292,19 @@ test('Minigolf: el personaje nunca queda entre la cámara y la bola', async () =
     const w = { ...playHole(h), x: p.x + Math.cos(p.a) * s, z: p.z + Math.sin(p.a) * s };
     for (let a = 0; a < 6.3; a += 0.35) for (let c = 0; c < 6.3; c += 0.7) for (const half of [0.6, 1]) { const cam = { x: Math.sin(c), z: Math.cos(c) }, q = stance(w, a, half, cam); assert.equal(covers(q.b, q.d, half, cam), 0); }
   }
+});
+
+test('Golazo: las habilidades cuestan energía y el muro para un tiro y desaparece', async () => {
+  const { makeMatch, SKILLS, L, MAN } = await import('../public/js/futbol.js'), far = { x: -4.5, z: 2 };
+  const run = (m, n, want = far) => { const l = []; for (let i = 0; i < n; i++) l.push(...m.tick(1 / 60, want).map(e => e.e + (e.mine ?? ''))); return l; };
+  const shoot = m => Object.assign(m.ball, { x: 0.5, z: 6, vx: 0, vz: 18 });
+  const m = makeMatch(1, 'h'); m.me.energy = 5; assert.ok(m.use('muro')); assert.equal(m.me.energy, 0); assert.equal(m.use('super'), false); run(m, 10); shoot(m);
+  assert.ok(run(m, 30).includes('crashtrue')); assert.equal(m.me.wall, false); assert.deepEqual(m.score, [0, 0]); assert.ok(m.ball.vz < 0);
+  shoot(m); assert.ok(run(m, 40).includes('goalfalse')); // sin muro, entra
+  const ready = () => { const q = makeMatch(1, 'i'); q.me.energy = 10; return q; };
+  const s = ready(); assert.ok(s.use('super')); Object.assign(s.me, { x: 0, z: 4 }); Object.assign(s.ball, { x: 0, z: 2.3, vx: 0, vz: 3 }); assert.ok(run(s, 30, { x: 0, z: 4 }).includes('blasttrue')); assert.equal(s.me.super, 0);
+  const i = ready(); assert.ok(i.use('hielo')); const x = i.cpu.x; Object.assign(i.ball, { x: 4, z: 3, vx: 0, vz: 0 }); run(i, 60); assert.equal(i.cpu.x, x); run(i, 120); assert.notEqual(i.cpu.x, x);
+  const g = ready(); assert.ok(g.use('gigante')); run(g, 60); assert.ok(g.me.r > MAN * 1.4); run(g, 420); assert.ok(g.me.r < MAN * 1.05);
+  const a = ready(); assert.ok(a.use('iman')); Object.assign(a.ball, { x: 3, z: 3, vx: 0, vz: 0 }); run(a, 90); assert.ok(Math.hypot(a.ball.x - a.me.x, a.ball.z - a.me.z) < 2.6);
+  for (const q of Object.values(SKILLS)) assert.ok(q.cost > 0 && q.cost <= 10); assert.ok(L > 0);
 });

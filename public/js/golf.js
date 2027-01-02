@@ -1,7 +1,7 @@
 // Minigolf: tres hoyos por nivel sobre una isla. Tu avatar es quien golpea. hoyos.js genera los campos y mueve la bola.
 import * as T from '../vendor/three-2.js';
 import { Mould, arc, stand, frameAll, open3d } from './escena.js';
-import { makeCourse, playHole, stance, golfPoints, golfStars, HOLES, BALL, CUP, EXTRA } from './hoyos.js';
+import { makeCourse, playHole, stance, golfPoints, aceBonus, golfStars, HOLES, BALL, CUP, EXTRA } from './hoyos.js';
 import { club, pennant, palm, stone, mill } from './deportes.js';
 import { kit } from './models.js';
 import { rng } from './core.js';
@@ -110,7 +110,7 @@ export function playGolf({ el, seed, level, avatar, onScore, onEnd, onQuit }) {
   const ON = {
     wall({ v }) { if (v > 1.5) sound('wall'); }, rest() { if (mode === 'roll' && !spent()) walk(); },
     splash({ x, z, vx, vz }) { mode = 'wait'; sound('splash'); s.say('¡Al agua!', 'bad', { x, y: Y, z }); navigator.vibrate?.(60); drown = { x, y: Y + BALL, z, vx, vz, vy: 0 }; s.later(() => { w.reset(); drown = null; white.visible = true; if (!spent()) walk(); }, 1100); },
-    in() { mode = 'wait'; sink = 0.001; joy = 2; sound('cup'); const d = w.hits - hole().par, ace = w.hits === 1; s.later(() => { s.say(ace ? '¡Hoyo en uno!' : NAMES[d] || '¡Adentro!'); sound(d <= 0 ? 'win' : 'star'); if (d <= 0) burst($('.game', el), { n: ace ? 90 : 44, y: 0.4 }); navigator.vibrate?.(ace ? 120 : 50); }, 260); close(true); },
+    in() { mode = 'wait'; sink = 0.001; joy = 2; sound('cup'); const d = w.hits - hole().par, ace = w.hits === 1; s.later(() => { s.say(ace ? '¡Hoyo en uno!' : NAMES[d] || '¡Adentro!'); sound(d <= 0 ? 'win' : 'star'); if (d <= 0) burst($('.game', el), { n: ace ? 90 : 44, y: 0.4 }); navigator.vibrate?.(ace ? 120 : 50); if (ace) s.later(() => { s.say(`+${aceBonus(level)} puntos extra`, 'fast', null, '52%'); sound('power'); }, 750); }, 260); close(true); },
   };
   let drown = null;
   function strike() {

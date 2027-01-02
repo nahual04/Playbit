@@ -10,14 +10,20 @@ export const RIVALS = [
 ].map(([id, name, land]) => ({ id, name, land }));
 /** Postes redondos en mitad del campo, desde el nivel 4. */
 export const PEGS = [[], [], [], [[-3.4, 0], [3.4, 0]], [[0, 0]], [[-3.6, 0], [3.6, 0]], [[-2.4, 0], [2.4, 0]], [[-4, 1.6], [4, -1.6]], [[-3, 0], [0, 0], [3, 0]], [[-3.6, 0], [3.6, 0]]].map(l => l.map(([x, z]) => ({ x, z, r: 0.55 })));
+/** Habilidades: nombre, energía que cuestan y cuánto duran (segundos). El muro dura hasta que el balón lo golpea. */
+export const SKILLS = { super: { name: 'Súper tiro', cost: 4, time: 8 }, muro: { name: 'Muro', cost: 5 }, hielo: { name: 'Hielo', cost: 5, time: 2.5 }, gigante: { name: 'Gigante', cost: 3, time: 6 }, iman: { name: 'Imán', cost: 3, time: 4 } };
+export const FULL = 10;
+const CHARGE = 0.42, BIG = 1.55, FIRE = 40, M1 = ['muro'], M2 = ['muro', 'super'], M3 = ['muro', 'super', 'gigante'], M4 = ['muro', 'super', 'gigante', 'hielo'];
+const KIT = [[], [], M1, M2, M2, M3, M3, M4, M4, M4]; // lo que sabe usar el rival de cada nivel
 const won = s => s[0] > s[1];
 export const soccerPoints = (level, [a, b]) => Math.round(a * 1.5 * pointsFor(level) + (a > b ? Math.max(1, GOALS - b) * pointsFor(level) : 0));
 export const soccerStars = ([a, b]) => (a <= b ? 0 : b < 2 ? 3 : b < 4 ? 2 : 1);
 
 export function makeMatch(level, seed) {
   const r = rng(`futbol:${seed}`), k = ((level - 1) / 9) ** 1.25, pegs = PEGS[level - 1], top = 25 + 6 * k;
-  const ai = { speed: 4.6 + 7.4 * k, err: 1.9 * (1 - k) + 0.45, think: 0.55 - 0.4 * k, hot: 7 + 13 * k, next: 0, ex: 0, aim: 0 };
-  const w = { level, ball: { x: 0, z: 2.6, vx: 0, vz: 0 }, me: { x: 0, z: 6.5, vx: 0, vz: 0 }, cpu: { x: 0, z: -6.5, vx: 0, vz: 0 }, score: [0, 0], t: 0, left: TIME, gold: false, over: false, wait: 0, pegs, tick };
+  const ai = { speed: 4.6 + 7.4 * k, err: 1.9 * (1 - k) + 0.45, think: 0.55 - 0.4 * k, hot: 7 + 13 * k, next: 0, ex: 0, aim: 0, again: 7 };
+  const man = z => ({ x: 0, z, vx: 0, vz: 0, r: MAN, energy: 4, wall: false, super: 0, hielo: 0, gigante: 0, iman: 0 });
+  const w = { level, fire: 0, ball: { x: 0, z: 2.6, vx: 0, vz: 0 }, me: man(6.5), cpu: man(-6.5), score: [0, 0], t: 0, left: TIME, gold: false, over: false, wait: 0, pegs, tick };
   let ev = [], spare = 0, hush = 0, still = 0, goldAt = 0;
 
   function place(own) { Object.assign(w.ball, { x: 0, z: own ? 2.6 : -2.6, vx: 0, vz: 0 }); if (pegs.some(p => !p.x)) w.ball.x = 0; still = 0; }
@@ -32,6 +38,8 @@ export function makeMatch(level, seed) {
   }
   function walls(b) {
     const X = W - BALL, Z = L - BALL, ax = Math.abs(b.x), az = Math.abs(b.z), sx = Math.sign(b.x) || 1, sz = Math.sign(b.z) || 1;
+    const keep = sz > 0 ? w.me : w.cpu;
+    if (keep.wall && az > Z - 0.3 && ax < G && b.vz * sz > 0) { b.z = sz * (Z - 0.3); b.vz *= -0.85; keep.wall = false; w.fire = 0; say('crash', { mine: sz > 0, x: b.x }); return; } // el muro para un tiro y se rompe
     if (az > Z && ax < G) { // boca de la portería
       for (const s of [-1, 1]) bounce(b, { x: s * G, z: sz * L }, BALL + POST, 0.8, 'post');
       if (az > L && Math.abs(b.x) > G - BALL) { b.x = Math.sign(b.x) * (G - BALL); b.vx *= -0.4; } return;
@@ -45,17 +53,42 @@ export function makeMatch(level, seed) {
   }
   /** Lleva un jugador hacia un punto sin salir de su mitad. */
   function drive(p, side, to, speed, dt) {
-    const tx = clamp(to.x, -W + MAN, W - MAN), tz = side * clamp(side * to.z, MAN, L - MAN + 0.35), dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz), m = Math.min(d, speed * dt), ox = p.x, oz = p.z;
+    if (p.hielo > 0) { p.vx = p.vz = 0; return; }
+    const tx = clamp(to.x, -W + p.r, W - p.r), tz = side * clamp(side * to.z, p.r, L - p.r + 0.35), dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz), m = Math.min(d, speed * dt), ox = p.x, oz = p.z;
     if (d > 1e-5) { p.x += (dx / d) * m; p.z += (dz / d) * m; }
-    for (const g of pegs) { const ax = p.x - g.x, az = p.z - g.z, q = Math.hypot(ax, az), R = MAN + g.r; if (q < R) { p.x = g.x + (ax / (q || 1)) * R; p.z = g.z + ((q ? az : side) / (q || 1)) * R; } }
+    for (const g of pegs) { const ax = p.x - g.x, az = p.z - g.z, q = Math.hypot(ax, az), R = p.r + g.r; if (q < R) { p.x = g.x + (ax / (q || 1)) * R; p.z = g.z + ((q ? az : side) / (q || 1)) * R; } }
     p.vx += ((p.x - ox) / dt - p.vx) * 0.35; p.vz += ((p.z - oz) / dt - p.vz) * 0.35;
+  }
+  /** Usa una habilidad. side: 1 tú, -1 el rival. Devuelve false si falta energía, ya está puesta o no se puede. */
+  function use(side, kind) {
+    const p = side > 0 ? w.me : w.cpu, foe = side > 0 ? w.cpu : w.me, S = SKILLS[kind];
+    if (w.over || w.wait > 0 || p.hielo > 0 || p.energy < S.cost || (kind === 'muro' ? p.wall : kind === 'hielo' ? foe.hielo > 0 : p[kind] > 0)) return false;
+    p.energy -= S.cost; if (kind === 'muro') p.wall = true; else if (kind === 'hielo') foe.hielo = side > 0 ? S.time : 1.5; else p[kind] = S.time; return true;
+  }
+  /** Súper tiro: sale disparado hacia el hueco que deja el otro. */
+  function blast(p, foe, side) {
+    const b = w.ball, dx = (foe.x > 0 ? 1.1 - G : G - 1.1) - b.x, dz = -side * (L + 0.5) - b.z, d = Math.hypot(dx, dz); if ((b.x - p.x) * dx + (b.z - p.z) * dz < 0) return; // el balón está a su espalda: espera
+    b.vx = (dx / d) * FIRE; b.vz = (dz / d) * FIRE; p.super = 0; w.fire = 0.9; say('blast', { mine: side > 0 });
+  }
+  function effects(dt) {
+    w.fire = Math.max(0, w.fire - dt);
+    for (const [p, side] of [[w.me, 1], [w.cpu, -1]]) {
+      p.energy = Math.min(FULL, p.energy + (side > 0 ? CHARGE : 0.14 + 0.16 * k) * dt); for (const e of ['super', 'hielo', 'gigante', 'iman']) p[e] = Math.max(0, p[e] - dt);
+      p.r += ((p.gigante > 0 ? MAN * BIG : MAN) - p.r) * Math.min(1, dt * 8);
+      if (p.iman > 0 && w.ball.z * side > -2.5 && !w.fire) { const b = w.ball, dx = p.x - b.x, dz = p.z - side * (p.r + BALL) - b.z, d = Math.hypot(dx, dz) || 1, f = 48 * Math.min(1, d) * dt, s = 1 - 2.2 * dt; b.vx = b.vx * s + (dx / d) * f; b.vz = b.vz * s + (dz / d) * f; }
+    }
+  }
+  /** El rival elige cuándo usar las suyas. */
+  function tricks() {
+    if (w.t < ai.again) return; const b = w.ball, now = { muro: b.vz < -5 || b.z < -4, super: b.z < 0 && b.z > w.cpu.z, gigante: b.vz < -3, hielo: b.z > 1 || b.vz > 4 }, fit = KIT[level - 1].filter(q => now[q] && w.cpu.energy >= SKILLS[q].cost); if (!fit.length) return;
+    const q = r.pick(fit); if (use(-1, q)) { ai.again = w.t + 9 - 4 * k + r() * 4; say('trick', { kind: q }); }
   }
   function think() {
     const b = w.ball, c = w.cpu, v = Math.hypot(b.vx, b.vz);
-    if (w.t >= ai.next) { ai.next = w.t + ai.think * (0.7 + r() * 0.6); ai.ex = (r() - 0.5) * 2 * ai.err; ai.aim = (r() - 0.5) * 2 * (G - 0.7) + (r() - 0.5) * ai.err * 4; }
+    if (w.t >= ai.next) { tricks(); ai.next = w.t + ai.think * (0.7 + r() * 0.6); ai.ex = (r() - 0.5) * 2 * ai.err; ai.aim = (r() - 0.5) * 2 * (G - 0.7) + (r() - 0.5) * ai.err * 4; }
     if (b.z < 0.9 && b.z < c.z - 0.3) return [{ x: b.x + (c.x >= b.x ? 2.1 : -2.1), z: b.z - 2.6 }, ai.speed * 1.1]; // se le pasó: la rodea por detrás
     if (b.z < 0.9 && (v < ai.hot || b.z > c.z && b.vz > -2 && v < ai.hot * 1.3)) {
-      const dx = ai.aim - b.x, dz = L - b.z, d = Math.hypot(dx, dz), nx = dx / d, nz = dz / d, R = MAN + BALL, hx = b.x - c.x, hz = b.z - c.z, h = Math.hypot(hx, hz) || 1;
+      const dx = ai.aim - b.x, dz = L - b.z, d = Math.hypot(dx, dz), nx = dx / d, nz = dz / d, R = c.r + BALL, hx = b.x - c.x, hz = b.z - c.z, h = Math.hypot(hx, hz) || 1;
       if ((hx * nx + hz * nz) / h > 0.95 && h < R + 2.4) return [{ x: b.x + nx * 1.5, z: b.z + nz * 1.5 }, ai.speed * 1.5];
       return [{ x: b.x - nx * (R + 1), z: b.z - nz * (R + 1) }, ai.speed];
     }
@@ -68,17 +101,17 @@ export function makeMatch(level, seed) {
     if (w.wait > 0) { w.wait -= dt; drive(w.cpu, -1, { x: 0, z: -6.5 }, 8, dt); b.x += b.vx * dt; b.z += b.vz * dt; b.vx *= 0.97; b.vz *= 0.97; walls(b); b.z = clamp(b.z, -L - 1, L + 1); if (w.wait <= 0) { if (w.over) say('end'); else { place(w.own); say('kick'); } } return; }
     if (w.gold && w.t - goldAt > GOLD) { w.over = true; w.wait = 1.6; say('time'); return; } // nadie marcó: empate
     if (!w.gold) { w.left = Math.max(0, w.left - dt); if (!w.left) { if (w.score[0] === w.score[1]) { w.gold = true; goldAt = w.t; say('gold'); } else { w.over = true; w.wait = 1.6; say('time'); return; } } }
-    const [to, sp] = think(); drive(w.cpu, -1, to, sp, dt);
-    b.x += b.vx * dt; b.z += b.vz * dt; const f = Math.exp(-0.2 * dt); b.vx *= f; b.vz *= f;
-    const hit = bounce(b, w.me, MAN + BALL, 0.8, 'hit') | bounce(b, w.cpu, MAN + BALL, 0.8, 'hit'); for (const p of pegs) bounce(b, p, p.r + BALL, 0.95, 'post');
+    effects(dt); const [to, sp] = think(); drive(w.cpu, -1, to, sp, dt);
+    b.x += b.vx * dt; b.z += b.vz * dt; const f = w.fire ? 1 : Math.exp(-0.2 * dt); b.vx *= f; b.vz *= f;
+    const h1 = bounce(b, w.me, w.me.r + BALL, 0.8, 'hit'), h2 = bounce(b, w.cpu, w.cpu.r + BALL, 0.8, 'hit'), hit = h1 || h2; if (hit) w.fire = 0; if (h1 && w.me.super) blast(w.me, w.cpu, 1); if (h2 && w.cpu.super) blast(w.cpu, w.me, -1); for (const p of pegs) bounce(b, p, p.r + BALL, 0.95, 'post');
     walls(b);
-    for (const p of [w.me, w.cpu]) { const dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz); if (d < MAN + BALL - 0.01) { const e = (MAN + BALL - d) / (d || 1); p.x += dx * e; p.z += dz * e; } } // balón contra la pared: cede el jugador
-    const v = Math.hypot(b.vx, b.vz); if (v > top) { b.vx *= top / v; b.vz *= top / v; }
+    for (const p of [w.me, w.cpu]) { const dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz); if (d < p.r + BALL - 0.01) { const e = (p.r + BALL - d) / (d || 1); p.x += dx * e; p.z += dz * e; } } // balón contra la pared: cede el jugador
+    const v = Math.hypot(b.vx, b.vz), most = w.fire ? FIRE : top; if (v > most) { b.vx *= most / v; b.vz *= most / v; }
     still = hit || v > 0.4 ? 0 : still + dt; if (still > 9 && b.z < 1) place(false); // por si nadie la alcanza
     if (Math.abs(b.z) > L + 0.35 && Math.abs(b.x) < G) {
-      const mine = b.z < 0; w.score[mine ? 0 : 1]++; w.own = !mine; w.wait = 1.9; if (w.gold || Math.max(...w.score) >= GOALS) w.over = true; say('goal', { mine, x: b.x, z: b.z });
+      const mine = b.z < 0; w.score[mine ? 0 : 1]++; w.own = !mine; w.wait = 1.9; w.fire = w.me.hielo = w.cpu.hielo = 0; if (w.gold || Math.max(...w.score) >= GOALS) w.over = true; say('goal', { mine, x: b.x, z: b.z });
     }
   }
   function tick(dt, want) { ev = []; spare += Math.min(dt, 0.1); while (spare >= STEP) { spare -= STEP; step(want); if (ev.some(e => e.e === 'end')) break; } return ev; }
-  return Object.assign(w, { won: () => won(w.score) });
+  return Object.assign(w, { won: () => won(w.score), use: kind => use(1, kind) });
 }
