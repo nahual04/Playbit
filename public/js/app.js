@@ -1,5 +1,6 @@
 import { levelInfo, levelOf, sudokuLevel, TOP, LIVES, cfgLevel, newSeed, pointsFor, VERSUS_BONUS, compareResults } from './core.js';
 import { memoryLevel } from './kids.js';
+import './medallas.js';
 import { state, save, adopt, record, settle, share, portable, takeOver, pack, unpack, checkAchievements, earnedTrophies, ACHIEVEMENTS, dayKey, dayStreak, weekDays } from './store.js';
 import { AVATARS, TROPHIES } from './models.js';
 import { $, $$, esc, icon, img, canvas, num, clock, mount, toast, sheet, sound, copy, calm, burst, countUp, hush } from './ui.js';
@@ -500,7 +501,7 @@ function awards() {
   const got = ACHIEVEMENTS.filter(a => state.ach[a.id]).length;
   mount(view, `<section class="page awards"><header><a class="round" href="#perfil" aria-label="Volver al perfil">${icon('arrow-left')}</a><h1>Logros</h1><p class="lime">${got} de ${ACHIEVEMENTS.length}</p></header>
     <div class="seg afilt" role="group" aria-label="Filtrar logros">${[['all', 'Todos', ACHIEVEMENTS.length], ['ok', 'Ganados', got], ['no', 'No ganados', ACHIEVEMENTS.length - got]].map(([k, t, n]) => `<button data-do="filt" data-v="${k}" aria-pressed="${k === 'all'}"><b>${t}</b><small>${n}</small></button>`).join('')}</div>
-    <ul class="achs">${ACHIEVEMENTS.map((a, i) => { const ok = state.ach[a.id], n = Math.min(a.goal, a.now()), [c1, c2] = paintOf(i); return `<li data-k="${ok ? 'ok' : 'no'}" style="--i:${i}"><button class="${ok ? 'ok' : ''}" style="--c1:${c1};--c2:${c2}" data-do="see" data-v="${i}" aria-label="${a.name}. ${a.desc}. ${ok ? 'Conseguido, ver la animación' : `Llevas ${n} de ${a.goal}`}">${img('logro:' + a.id, 224)}<b>${a.name}</b>${ok ? `<em class="see">${icon('play')}Ver</em>` : `<span class="goal"><i style="transform:scaleX(${n / a.goal})"></i></span><em>${n} / ${a.goal}</em>`}</button></li>`; }).join('')}</ul><p class="none" aria-live="polite" hidden></p></section>`,
+    <ul class="achs">${ACHIEVEMENTS.map((a, i) => { const ok = state.ach[a.id], n = Math.min(a.goal, a.now()), [c1, c2] = paintOf(i); return `<li data-k="${ok ? 'ok' : 'no'}" style="--i:${i}"><button class="${ok ? 'ok' : ''}" style="--c1:${c1};--c2:${c2}" data-do="see" data-v="${i}" aria-label="${a.name}. ${a.desc}. ${ok ? 'Conseguido, ver la animación' : `Llevas ${n} de ${a.goal}`}">${img('logro:' + a.id, 224)}<b>${a.name}</b>${ok ? `<em class="see">${icon('play')}Ver</em>` : `<span class="goal"><i style="transform:scaleX(${n / a.goal})"></i></span><em>${num(n)} / ${num(a.goal)}</em>`}</button></li>`; }).join('')}</ul><p class="none" aria-live="polite" hidden></p></section>`,
   { see: v => achieve(ACHIEVEMENTS[v]), filt: v => {
     $$('.afilt button', view).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); let n = 0;
     $$('.achs li', view).forEach(l => { l.hidden = v !== 'all' && l.dataset.k !== v; if (!l.hidden) l.style.setProperty('--i', n++); });
@@ -533,8 +534,11 @@ connect().then(async n => {
   if (net.load) { try { if (adopt(await net.load())) { splash?.setAvatar(state.avatar); if (current === 'inicio') route(); } } catch { /* se queda lo local */ } }
   setLoaded();
   if (['ranking', 'retos', 'reto', 'notificaciones', 'perfil'].includes(current) || (net.session && current === 'inicio')) route();
+  let allSynced; const synced = new Promise(ok => { allSynced = ok; }); if (net.kind === 'local') allSynced();
   const ready = splash ? splash.done : loaded; ready.then(() => { if (carried) bring(carried); else welcome(); });
-  if (net.kind !== 'local') { if (state.queue.length || net.id) await sync(); refreshInbox(); if (pushState() === 'on' && net.id) subscribe().catch(() => {}); }
+  const late = () => { const a = checkAchievements(); if (a.length === 1) celebrate(a[0]); else if (a.length) { toast(`Ya tienes ${a.length} logros nuevos. Míralos en tu perfil`, 'logro:' + a[0].id); if (['perfil', 'logros'].includes(current)) route(); } }; // logros añadidos después de haberlos cumplido: se dan juntos
+  ready.then(async () => { await synced; if (!playing) late(); });
+  if (net.kind !== 'local') { if (state.queue.length || net.id) await sync().catch(() => {}); allSynced(); refreshInbox(); if (pushState() === 'on' && net.id) subscribe().catch(() => {}); }
 });
 if ('serviceWorker' in navigator && !inClaude && isSecureContext) {
   if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { stale = true; if (!playing && !layer.childElementCount && !$('.party')) location.reload(); });

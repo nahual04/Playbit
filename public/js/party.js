@@ -60,7 +60,7 @@ export function achieve(a, i = a.i) {
   queue.push(() => { const got = state.ach[a.id], [c1, c2, c3] = paintOf(i), n = Math.min(a.goal, a.now());
     show('ach' + (got ? '' : ' lock'), got ? `Logro conseguido: ${a.name}` : `Logro pendiente: ${a.name}`, `<p class="lime">${got ? '¡Logro conseguido!' : 'Logro pendiente'}</p>
       ${canvas('logro:' + a.id, { sway: got ? 0.75 : 0.2, bob: 0.08, rot: [0.02, 0.1, 0] }, 'medal3')}<h1>${esc(a.name)}</h1><p class="what">${esc(a.desc)}</p>
-      ${got ? `<p class="when">${new Date(got).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })}</p>` : `<div class="goal"><i style="transform:scaleX(${n / a.goal})"></i></div><p class="when">Llevas ${n} de ${a.goal}</p>`}`,
+      ${got ? `<p class="when">${new Date(got).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })}</p>` : `<div class="goal"><i style="transform:scaleX(${n / a.goal})"></i></div><p class="when">Llevas ${n.toLocaleString('en-US')} de ${a.goal.toLocaleString('en-US')}</p>`}`,
     { style: `--c1:${c1};--c2:${c2};--c3:${c3}`, onopen: w => { if (!got) return sound('tap'); sound('award'); burst(w, { n: 56, y: 0.4, power: 1.15, delay: 300 }); } });
   });
   flush();
