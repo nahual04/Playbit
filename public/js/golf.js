@@ -1,7 +1,7 @@
 // Minigolf: tres hoyos por nivel sobre una isla. Tu avatar es quien golpea. hoyos.js genera los campos y mueve la bola.
 import * as T from '../vendor/three-2.js';
 import { Mould, arc, stand, frameAll, open3d } from './escena.js';
-import { makeCourse, playHole, golfPoints, golfStars, HOLES, BALL, CUP, EXTRA } from './hoyos.js';
+import { makeCourse, playHole, stance, golfPoints, golfStars, HOLES, BALL, CUP, EXTRA } from './hoyos.js';
 import { club, pennant, palm, stone, mill } from './deportes.js';
 import { kit } from './models.js';
 import { rng } from './core.js';
@@ -62,7 +62,7 @@ function build(hole, seed) {
 }
 
 export function playGolf({ el, seed, level, avatar, onScore, onEnd, onQuit }) {
-  const course = makeCourse(level, seed), list = []; let at = 0, w = playHole(course[0]), B = null, mode = 'wait', time = 0, aim = { a: 0, p: 0 }, show = false, side = 1, swing = 0, clock = 0, hop = null, sink = 0, joy = 0, shown = 0;
+  const course = makeCourse(level, seed), list = []; let at = 0, w = playHole(course[0]), B = null, mode = 'wait', time = 0, aim = { a: 0, p: 0 }, show = false, side = -1, swing = 0, clock = 0, hop = null, sink = 0, joy = 0, shown = 0;
   const keys = new Set();
   const s = open3d({ el, cls: 'g-golf', label: 'Campo de minigolf sobre una isla', sky: '#2f78c2', onQuit, tick, resize, key, sun: [-13, 22, 9], span: 20,
     bar: `<span class="tag">Hoyo <b class="hn">1/${HOLES}</b></span><i class="gapx"></i><span class="tag">Par <b class="pr"></b></span><span class="tag" role="status">Golpes <b class="ht">0</b></span>`, how: 'Arrastra hacia atrás y suelta para golpear' });
@@ -75,10 +75,11 @@ export function playGolf({ el, seed, level, avatar, onScore, onEnd, onQuit }) {
   const hero = new T.Group(), man = stand('avatar:' + avatar, 2.25), arm = new T.Group(), stick = club(); stick.rotation.x = -0.62; arm.position.set(0, 1.12, 0.3); arm.add(stick); arm.traverse(m => { m.castShadow = true; }); if (man.wide > 2) man.body.scale.multiplyScalar(2 / man.wide); hero.add(man, arm); scene.add(hero);
   const dots = new T.InstancedMesh(new T.IcosahedronGeometry(0.13, 1), new T.MeshBasicMaterial({ color: '#ffffff' }), 14), o3 = new T.Object3D(), hot = new T.Color('#ff3b2f'), mild = new T.Color('#ffffff'); dots.frustumCulled = false; dots.count = 0; scene.add(dots);
 
-  const hole = () => course[at], nearest = (x, z) => hole().pts.reduce((b, p, i) => { const d = Math.hypot(p.x - x, p.z - z); return d < b.d ? { d, i } : b; }, { d: 1e9, i: 0 }).i;
+  const half = Math.min(2, man.wide) / 2, hole = () => course[at], nearest = (x, z) => hole().pts.reduce((b, p, i) => { const d = Math.hypot(p.x - x, p.z - z); return d < b.d ? { d, i } : b; }, { d: 1e9, i: 0 }).i;
   /** Hacia dónde conviene mirar: unos metros más allá por el campo. */
   const ahead = () => { const P = hole().pts, q = P[Math.min(P.length - 1, nearest(w.x, w.z) + 10)]; return Math.atan2(q.x - w.x, -(q.z - w.z)); };
-  const place = a => { const f = k => ({ x: w.x + Math.cos(a) * 0.98 * k, z: w.z + Math.sin(a) * 0.98 * k }), p = f(side); if (w.inside(p.x, p.z)) return p; const q = f(-side); if (w.inside(q.x, q.z)) { side = -side; return q; } return p; };
+  /** Sitio del personaje junto a la bola, sin taparla. */
+  const place = a => { const x = cam.position.x - w.x, z = cam.position.z - w.z, l = Math.hypot(x, z) || 1, p = stance(w, a, half, { x: x / l, z: z / l }, side); side = p.i; return p; };
   function load() {
     if (B) { for (const o of [B.g, B.solid, B.top, B.foam, B.deep, ...B.extra].filter(Boolean)) s.free(o); }
     w = playHole(hole()); B = build(hole(), `${seed}:${level}:${at}`); B.extra = []; scene.add(B.g, B.solid, B.top, B.foam); B.solid.traverse(m => { if (m.isMesh && !m.own) { m.castShadow = true; m.receiveShadow = true; } });
@@ -90,7 +91,7 @@ export function playGolf({ el, seed, level, avatar, onScore, onEnd, onQuit }) {
     for (const q of trees.slice(6, 60).filter((_, i) => i % 9 === 0)) { const b = mesh(cone(0.3, 0.7, 5), '#3f8a33', [q.x, 1.35, q.z]); B.solid.add(b, mesh(cone(0.22, 0.5, 5), '#6fae3c', [q.x + 0.35, 1.3, q.z + 0.1])); }
     B.solid.traverse(m => { if (m.isMesh) m.castShadow = m.castShadow || !m.own; });
     if (clean) { B.deep = B.solid.clone(); B.deep.scale.y = -1; B.deep.traverse(m => { m.castShadow = m.receiveShadow = false; }); scene.add(B.deep); } // reflejo bajo el agua
-    $('.hn', el).textContent = `${at + 1}/${HOLES}`; $('.pr', el).textContent = hole().par; count(); mode = 'aim'; sink = 0; side = 1; aim = { a: ahead(), p: 0 }; show = false; white.visible = true; const p = place(aim.a); hero.position.set(p.x, Y, p.z); hop = null; s.fit();
+    $('.hn', el).textContent = `${at + 1}/${HOLES}`; $('.pr', el).textContent = hole().par; count(); mode = 'aim'; sink = 0; side = -1; s.fit(); aim = { a: ahead(), p: 0 }; show = false; white.visible = true; const p = place(aim.a); hero.position.set(p.x, Y, p.z); hop = null;
   }
   const count = () => { $('.ht', el).textContent = w.hits; };
   const view = az => { const pts = hole().rim.filter((_, i) => i % 3 === 0).map(p => new T.Vector3(p.x, Y, p.z)), { tee, cup } = hole(); pts.push(new T.Vector3(tee.x, Y + 2, tee.z), new T.Vector3(cup.x, Y + 2.6, cup.z), new T.Vector3(cup.x, 0.4, cup.z), new T.Vector3(tee.x, 0.4, tee.z)); for (let i = 0; i < B.N; i += 2) { const t = (i / B.N) * Math.PI * 2; pts.push(new T.Vector3(B.cx + Math.cos(t) * B.soft[i] * 0.94, 0.3, B.cz + Math.sin(t) * B.soft[i] * 0.94)); } return frameAll(cam, pts, az, 0.86, [-0.92, 0.92, -1 + (2 * 84) / s.H, 1 - (2 * 84) / s.H], s.W > s.H ? 36 : 52); };
@@ -126,7 +127,7 @@ export function playGolf({ el, seed, level, avatar, onScore, onEnd, onQuit }) {
     /* personaje */
     joy = Math.max(0, joy - dt); let y = Y, look = null;
     if (hop) { hop.t += dt / hop.T; const k = Math.min(1, hop.t), e = k * k * (3 - 2 * k), far = Math.hypot(hop.to.x - hop.from.x, hop.to.z - hop.from.z); hero.position.x = hop.from.x + (hop.to.x - hop.from.x) * e; hero.position.z = hop.from.z + (hop.to.z - hop.from.z) * e; y += calm() ? 0 : Math.sin(k * Math.PI) * Math.min(2.4, 0.4 + far * 0.3); if (k >= 1) { hop = null; if (mode === 'walk') mode = 'aim'; } }
-    else if (mode === 'aim') { const p = place(aim.a), f = Math.min(1, dt * 12); hero.position.x += (p.x - hero.position.x) * f; hero.position.z += (p.z - hero.position.z) * f; }
+    else if (mode === 'aim') { const p = place(aim.a), f = Math.min(1, dt * 12), x = hero.position.x - w.x, z = hero.position.z - w.z, b = Math.atan2(x, -z), r = Math.hypot(x, z), t = b + Math.atan2(Math.sin(p.b - b), Math.cos(p.b - b)) * f, d = r + (p.d - r) * f; hero.position.x = w.x + Math.sin(t) * d; hero.position.z = w.z - Math.cos(t) * d; if (!p.ok) y += TALL; } // gira alrededor de la bola; fuera del césped pisa el borde
     else if (mode === 'roll' && !swing && Math.hypot(w.x - hero.position.x, w.z - hero.position.z) < 0.95) shown = 0.35; // salta si la bola vuelve hacia él
     if (shown > 0) { shown -= dt; y += calm() ? 0 : Math.sin(Math.max(0, shown) / 0.35 * Math.PI) * 0.9; }
     if (joy && !calm()) y += Math.abs(Math.sin(clock * 9)) * 0.7; hero.position.y = y; look = joy ? Math.atan2(cam.position.x - hero.position.x, cam.position.z - hero.position.z) : Math.atan2(w.x - hero.position.x, w.z - hero.position.z);

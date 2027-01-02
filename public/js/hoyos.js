@@ -55,6 +55,18 @@ const inside = (rim, x, z) => { let c = false; for (let i = 0, j = rim.length - 
 /** Distancia de un punto a una barra, con el punto más cercano. */
 const near = (s, x, z) => { const [ax, az] = s.a, dx = s.b[0] - ax, dz = s.b[1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1), px = ax + dx * t, pz = az + dz * t; return { px, pz, d: Math.hypot(x - px, z - pz) }; };
 
+/** Cuánto tapa la bola un personaje de medio ancho `half` puesto en la dirección b, a distancia d, visto desde la cámara (cam, unitario, de la bola hacia ella). */
+export const covers = (b, d, half, cam) => { const x = Math.sin(b), z = -Math.cos(b), front = (x * cam.x + z * cam.z) * d, side = Math.abs(x * cam.z - z * cam.x) * d; return front > 0.05 ? Math.max(0, half + BALL - side) : 0; };
+/** Dónde se coloca quien golpea: a un lado de la bola o algo por detrás, nunca entre ella y la cámara. prev = opción actual, para no ir cambiando de lado. */
+export function stance(w, aim, half, cam, prev) {
+  const d = half + 0.36; let best = null;
+  for (let i = 0; i < 10; i++) {
+    const turn = (i % 2 ? -1 : 1) * (Math.PI / 2 + (i >> 1) * 0.37), b = aim + turn, x = w.x + Math.sin(b) * d, z = w.z - Math.cos(b) * d, ok = w.inside(x, z), hid = covers(b, d, half, cam), cost = (hid ? 20 + hid * 40 : 0) + (ok ? 0 : 6) + (i >> 1) * 0.5 - (i === prev ? 0.4 : 0);
+    if (!best || cost < best.cost) best = { cost, x, z, b, d, i, ok };
+  }
+  return best;
+}
+
 /** Partida de un hoyo: hit(ángulo, fuerza 0 a 1) y tick(dt), que devuelve lo que pasó. */
 export function playHole(hole) {
   const w = { hole, x: hole.tee.x, z: hole.tee.z, vx: 0, vz: 0, t: 0, hits: 0, move: false, in: false, out: false, bars: [], inside: (x, z) => inside(hole.rim, x, z) };

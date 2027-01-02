@@ -285,3 +285,11 @@ test('cada logro tiene id y nombre propios y su medalla', async () => {
   assert.ok(list.length >= 79); assert.equal(new Set(list.map(m => m[1])).size, list.length); assert.equal(new Set(list.map(m => m[2])).size, list.length);
   for (const [, id] of list) assert.match(all, new RegExp(`\\b${id}: (\\(\\) =>|of\\()`), `falta la medalla ${id}`);
 });
+
+test('Minigolf: el personaje nunca queda entre la cámara y la bola', async () => {
+  const { makeCourse, playHole, stance, covers } = await import('../public/js/hoyos.js');
+  for (let lv = 1; lv <= 10; lv++) for (const h of makeCourse(lv, 'tapa')) for (const p of h.pts.filter((_, i) => i % 9 === 4)) for (const s of [-1.1, 0, 1.1]) {
+    const w = { ...playHole(h), x: p.x + Math.cos(p.a) * s, z: p.z + Math.sin(p.a) * s };
+    for (let a = 0; a < 6.3; a += 0.35) for (let c = 0; c < 6.3; c += 0.7) for (const half of [0.6, 1]) { const cam = { x: Math.sin(c), z: Math.cos(c) }, q = stance(w, a, half, cam); assert.equal(covers(q.b, q.d, half, cam), 0); }
+  }
+});
