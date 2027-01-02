@@ -238,7 +238,7 @@ export const registerMedals = o => Object.assign(M, o);
 const props = { globe: () => group(globe()), die: () => die(), pencil, rocket: () => rocket(), bulb: () => bulb(), sudoku: () => sudoku(), pad, bolt: () => bolt(), mic, star: () => star(), gem: () => gem(), cup: () => cup() };
 export const opModel = (o, c) => op(o, c);
 
-export const kit = { mesh, group, at, ball, cyl, cone, box, slab, chip, ring, op, INK, R, eyes, dots, smile, starPts, castle, decal };
+export const kit = { mesh, group, at, ball, cyl, cone, box, slab, chip, ring, op, INK, R, eyes, dots, smile, starPts, castle, decal, crown };
 export const register = o => Object.assign(props, o); // pics.js añade aquí sus ilustraciones
 
 /** Bandera que ondea. Devuelve { group, wave(t) }. */

@@ -325,3 +325,31 @@ test('Minigolf: la arena frena, las cuestas empujan hacia abajo y molinos y pist
   }
   for (let lv = 4; lv <= 10; lv++) assert.ok(seen[lv] >= 24, `pocos desniveles en ${lv}: ${seen[lv]}`); for (const k of ['molino', 'pistones', 'aspas', 'vaiven', 'arena']) assert.ok(seen[k], k);
 });
+test('Billar: misma semilla, misma mesa; las bolas acaban quietas dentro o en una tronera y siempre gana alguien', async () => {
+  const { makeTable, ballsAt, poolPoints, poolStars, trace, W, L } = await import('../public/js/billar.js');
+  for (let lv = 1; lv <= 10; lv++) {
+    const a = makeTable(lv, 'm'), b = makeTable(lv, 'm'); assert.deepEqual(a.balls, b.balls); assert.equal(a.balls.length, ballsAt(lv) * 2 + 2); assert.equal(trace(a.balls, 0).hit?.kind === undefined, false);
+    let n = 0; while (a.mode !== 'over' && n++ < 200) { const was = a.count(1); const q = a.turn > 0 ? a.plan(0.02, 0.1) : a.plan(); assert.ok(a.shoot(q.a, q.p)); assert.equal(a.shoot(q.a, q.p), false); for (let i = 0; i < 2000 && a.mode === 'roll'; i++) a.tick(1 / 60); assert.notEqual(a.mode, 'roll'); assert.ok(a.count(1) >= was); for (const o of a.balls) assert.ok(o.in || (Math.abs(o.x) <= W && Math.abs(o.z) <= L && !o.vx && !o.vz)); assert.equal(a.balls[0].in && a.mode === 'aim', false); }
+    assert.equal(a.mode, 'over'); assert.equal(typeof a.won, 'boolean'); assert.equal(a.count(a.won ? 1 : -1), a.total);
+  }
+  assert.ok(poolPoints(10, { mine: 7, left: 7, total: 7, won: true }) <= 900); assert.ok(poolPoints(3, { mine: 4, left: 2, total: 4, won: true }) > poolPoints(3, { mine: 4, left: 2, total: 4, won: false })); assert.equal(poolStars({ left: 3, total: 3, won: true }), 3); assert.equal(poolStars({ left: 3, total: 3, won: false }), 0);
+});
+test('Billar: meter una tuya repite turno, las faltas dan dos tiros y la negra solo vale al final', async () => {
+  const { makeTable } = await import('../public/js/billar.js');
+  const shot = (set, a, p) => { const m = makeTable(1, 'r'); m.hits = 1; const at = (b, x, z) => Object.assign(b, { x, z, in: false }), mine = m.balls.filter(b => b.kind === 1), foe = m.balls.filter(b => b.kind === -1), black = m.balls.find(b => !b.kind); m.balls.forEach(b => (b.in = b.kind === 9 ? false : true)); set(m, { at, mine, foe, black, cue: m.balls[0] }); m.shoot(a, p); let turn; for (let i = 0; i < 1500 && m.mode === 'roll'; i++) for (const e of m.tick(1 / 60)) if (e.e === 'turn' || e.e === 'over') turn = e; return { m, turn }; };
+  const own = shot((m, q) => { q.at(q.cue, 4.64, -4); q.at(q.mine[0], 4.64, -7.5); q.at(q.mine[1], -3, 3); q.at(q.foe[0], -3, 5); }, 0, 0.4); assert.ok(own.turn.own && !own.turn.foul); assert.equal(own.m.turn, 1);
+  const bad = shot((m, q) => { q.at(q.cue, 0, 2); q.at(q.foe[0], 0, -2); q.at(q.mine[1], -3, 6); }, 0, 0.3); assert.equal(bad.turn.foul, 'otra'); assert.equal(bad.m.turn, -1); assert.equal(bad.m.shots, 2);
+  const air = shot((m, q) => { q.at(q.cue, 0, 2); q.at(q.mine[1], -3, 6); q.at(q.foe[0], 3, 6); }, 0, 0.2); assert.equal(air.turn.foul, 'nada');
+  const early = shot((m, q) => { q.at(q.cue, 4.64, -4); q.at(q.black, 4.64, -7.5); q.at(q.mine[1], -3, 3); q.at(q.foe[0], -3, 5); }, 0, 0.4); assert.equal(early.turn.foul, 'negra'); assert.equal(early.m.mode, 'aim'); assert.equal(early.m.balls.find(b => !b.kind).in, false);
+  const win = shot((m, q) => { q.at(q.cue, 4.64, -4); q.at(q.black, 4.64, -7.5); q.at(q.foe[0], -3, 5); }, 0, 0.4); assert.equal(win.turn.e, 'over'); assert.equal(win.m.won, true);
+});
+test('Pinball: la bola no se sale ni se atasca, caerse quita una vida y derribar a todos gana', async () => {
+  const { makePinball, pinPoints, pinStars, PLAN, CAVES, W, TOP, LIVES, SAVE } = await import('../public/js/flipper.js');
+  assert.equal(PLAN.length, 10); assert.equal(CAVES.length, 10); assert.ok(PLAN.every(p => p.n <= 10));
+  for (let lv = 1; lv <= 10; lv++) { const m = makePinball(lv, 'a' + lv); let on = 0; for (let t = 0; t < 60 * 90 && !m.over; t++) { if (m.mode === 'ready') m.launch(); const near = m.ball.z > 6 && m.ball.vz > 0; on = near ? on + 1 : 0; m.flip(-1, on > 0 && on < 14); m.flip(1, on > 0 && on < 14); m.tick(1 / 60); assert.ok(Math.abs(m.ball.x) < W + 0.2 && m.ball.z > TOP - W - 0.2, `nivel ${lv}`); assert.ok(m.slimes.every(s => Math.hypot(s.x, Math.min(0, s.z - TOP)) < W)); } assert.ok(m.kills > 0, `nivel ${lv}`); }
+  const d = makePinball(1, 'b'); assert.ok(d.launch()); assert.equal(d.launch(), false); Object.assign(d.ball, { x: 0, z: 9, vx: 0, vz: 9 }); d.tick(0.1); assert.equal(d.lives, LIVES); assert.equal(d.mode, 'ready'); // recién lanzado no pierde vida
+  d.launch(); d.save = 0; Object.assign(d.ball, { x: 0, z: 9, vx: 0, vz: 9 }); d.tick(0.1); assert.equal(d.lives, LIVES - 1); assert.ok(SAVE > 0);
+  const f = makePinball(1, 'c'); f.launch(); f.slimes.length = 0; Object.assign(f.ball, { x: 1.7, z: 6.3, vx: 0, vz: 3 }); f.flip(1, true); f.tick(0.05); assert.ok(f.ball.vz < -6, 'el cofre lanza la bola hacia arriba');
+  const k = makePinball(1, 'd'); let end = false; for (let i = 0; i < 4000 && !k.over; i++) { if (k.mode === 'ready') k.launch(); const s = k.slimes[0]; if (s && i % 20 === 0) Object.assign(k.ball, { x: s.x, z: s.z + 1.8, vx: 0, vz: -12 }); for (const e of k.tick(1 / 60)) end ||= e.e === 'end'; } assert.ok(k.done && end && k.kills === k.total); assert.ok(pinStars(k) >= 1);
+  assert.ok(pinPoints(10, { kills: 10, total: 10, lives: 3, gems: 99, done: true }) <= 900); assert.equal(pinStars({ done: false, lives: 2 }), 0);
+});

@@ -1,6 +1,6 @@
 # playbit
 
-PWA de minijuegos: banderas (verdadero/falso deslizando, 3 opciones, voz), trivia, mates, sudoku, sopa de letras, crucigrama, fútbol de mesa, minigolf, cinco juegos para niños de 5 a 10 años (parejas, contar, sombras, series y palabras) y retos entre jugadores. Se adapta a móvil, tableta y ordenador, en vertical y apaisado.
+PWA de minijuegos: banderas (verdadero/falso deslizando, 3 opciones, voz), trivia, mates, sudoku, sopa de letras, crucigrama, fútbol de mesa, minigolf, billar, pinball, cinco juegos para niños de 5 a 10 años (parejas, contar, sombras, series y palabras) y retos entre jugadores. Se adapta a móvil, tableta y ordenador, en vertical y apaisado.
 
 ## Ejecutar
 
@@ -46,6 +46,7 @@ Al cambiar archivos de `flags`, `fonts` o `icons`, sube la versión `V` de `publ
 - `store.js` progreso y logros; `backend.js` ranking y retos; `play.js` partidas; `app.js` pantallas
 - `splash.js` pantalla de inicio con el avatar del jugador (el cielo y el título están en `index.html`)
 - `futbol.js` simulación de Golazo (fútbol de mesa) y `golazo.js` su pantalla; `hoyos.js` generador y física del Minigolf y `golf.js` su pantalla; `deportes.js` sus modelos y `escena.js` la base 3D que comparten
+- `billar.js` reglas, física y rival del Billar y `taco.js` su pantalla; `flipper.js` simulación del Pinball y `pinball.js` su pantalla; `salon.js` los modelos de los dos
 - `medallas.js` medallas 3D de los logros de largo recorrido (las demás están junto a los modelos de cada juego)
 - `party.js` subida de nivel y logros a pantalla completa; `fx.js` sonidos sintetizados, confeti y contadores
 

@@ -24,7 +24,7 @@ copyFileSync(nm + '@fontsource/modak/files/modak-latin-400-normal.woff2', 'publi
 
 // Iconos Phosphor
 const icons = {
-  fill: 'house sword ranking user bell trophy medal flag brain math-operations grid-nine fire star play lock microphone lightning crown planet heart heart-break game-controller target clock calendar-blank chart-bar gift hourglass-medium cards flask scroll globe-hemisphere-west palette soccer-ball leaf gear-six dice-five train robot gauge',
+  fill: 'house sword ranking user bell trophy medal flag brain math-operations grid-nine fire star play lock microphone lightning crown planet heart heart-break game-controller target clock calendar-blank chart-bar gift hourglass-medium cards flask scroll globe-hemisphere-west palette soccer-ball leaf gear-six dice-five train robot gauge diamond ghost',
   bold: 'x check arrow-right arrow-left keyboard backspace lightbulb pencil-simple eraser share-network copy speaker-high speaker-slash list-checks arrow-counter-clockwise download-simple timer target caret-right plus minus divide arrow-up-right hand-swipe-right users-three equals trend-up trend-down user-plus map-trifold',
 };
 const out = {};

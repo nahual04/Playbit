@@ -5,7 +5,7 @@
   --sky: #3f88dd; --sky2: #6db0f1; --ink: #101632; --mut: #55607f; --line: #e3eaf5; --paper: #fff; --wash: #eef4fc;
   --blue: #1729f2; --red: #e2362b; --ok: #0d8a57; --no: #d92d20;
   --flags: #0f7358; --trivia: #8c2a55; --math: #f6b62c; --sudoku: #14305c; --versus: #dd3b2c;
-  --memory: #5b34c9; --count: #ff9a4a; --shadow: #9aa2ff; --series: #0a7d95; --words: #c92f78; --soup: #9bd13f; --cross: #f2d3a0; --drive: #41395c; --air: #1f6fb5; --board: #b3402f; --soccer: #1f8a4c; --golf: #1f7fc4;
+  --memory: #5b34c9; --count: #ff9a4a; --shadow: #9aa2ff; --series: #0a7d95; --words: #c92f78; --soup: #9bd13f; --cross: #f2d3a0; --drive: #41395c; --air: #1f6fb5; --board: #b3402f; --soccer: #1f8a4c; --golf: #1f7fc4; --pool: #1b7f6b; --pinball: #6a3a9c;
   --r: 26px; --r2: 16px; --ease: cubic-bezier(.2, .8, .2, 1);
   --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px);
 }
@@ -490,7 +490,17 @@ body[data-s=logros] { background: #2a1766; } .awards { color: #fff; background: 
 .g-sport .tag b { font-variant-numeric: tabular-nums; } .g-sport.g-soccer { background: #dcae72; } .g-sport.g-golf { background: #2f78c2; }
 .vs2 { gap: 8px; padding: 0 8px; } .vs2 img { width: 34px; height: 34px; } .vs2 b { font-size: 24px; min-width: 16px; text-align: center; } .vs2 i { font-style: normal; opacity: .6; } .g-soccer .clk { min-width: 72px; justify-content: center; } .g-soccer .clk.hurry { background: #d5322a; }
 .g-golf .tag { gap: 6px; } .g-golf .road { transition: opacity .24s; } .g-golf.swap .road { opacity: 0; }
+.k-pool, .g-pool { --c: var(--pool); --t: #fff; } .k-pinball, .g-pinball { --c: var(--pinball); --t: #fff; }
+.e-pool { --e1: #2aa583; --e2: #173f5c; } .e-pinball { --e1: #9a55c9; --e2: #33204a; }
+.g-sport.g-pool { background: #7a4d34; } .g-sport.g-pinball { background: #33204a; }
+.pz { display: grid; width: 38px; border-radius: 50%; padding: 2px; transition: box-shadow .2s, background .2s; } .pz.on { background: #fff; box-shadow: 0 0 0 3px #ffd23d; } .g-pool .vs2 { padding: 0 6px; gap: 9px; }
+.lf { gap: 3px; } .lf .ic, .lf svg { color: #ff5f78; } .lf .off { opacity: .28; filter: grayscale(1); } .gm svg { color: #ffb04a; } .sl svg { color: #7fe5dc; }
+.pw { position: absolute; z-index: 4; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); width: min(88%, 420px); height: 58px; transform: translateX(-50%); border-radius: 29px; background: #0f1030d9; overflow: hidden; touch-action: none; cursor: grab; display: grid; place-items: center; --p: 0; transition: opacity .2s; user-select: none; -webkit-user-select: none; }
+.pw i { position: absolute; inset: 6px; border-radius: 23px; transform-origin: 0 50%; background: linear-gradient(90deg, #7be04b, #ffd23d 50%, #ff4d2e); clip-path: inset(0 calc(100% - var(--p) * 100%) 0 0 round 23px); } .pw span { position: relative; color: #fff; font-weight: 700; font-size: 16px; pointer-events: none; } .pw.on span { opacity: 0; } .pw.off { opacity: .35; pointer-events: none; } .pw:active { cursor: grabbing; }
+@media (orientation: landscape) { .pw { left: auto; right: calc(16px + env(safe-area-inset-right)); bottom: auto; top: 50%; width: 58px; height: min(58%, 320px); transform: translateY(-44%); } .pw i { background: linear-gradient(180deg, #7be04b, #ffd23d 50%, #ff4d2e); clip-path: inset(0 0 calc(100% - var(--p) * 100%) 0 round 23px); } .pw span { writing-mode: vertical-rl; } }
 @media (max-width: 360px) { .g-sport .tag { padding-inline: 9px; font-size: 14px; } .g-sport .bar { gap: 6px; } }
 @media (orientation: landscape) and (max-height: 500px) { .g-sport .how { top: auto; bottom: 10px; } }
 @media (prefers-reduced-motion: reduce) { .g-golf .road { transition: none; } }
 .g-sport .how { top: auto; bottom: calc(16px + env(safe-area-inset-bottom)); } .g-sport .pops b { z-index: 5; }
+@media (orientation: portrait) { .g-sport.g-pool .how { top: calc(66px + env(safe-area-inset-top)); bottom: auto; } }
+@media (orientation: landscape) { .g-sport.g-pinball .how { left: 16px; right: auto; max-width: min(24vw, 260px); translate: none; border-radius: 20px; } .g-sport.g-pool .how { bottom: 6px; padding-block: 8px; } }
