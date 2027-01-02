@@ -26,6 +26,11 @@ export const DECOR = {
   noche: i => group([[0, 0, 1.5], [0.4, 0.3, 0.95], [-0.38, 0.2, 0.8]].map(([x, z, h], k) => mesh(cone(0.28, h, 5), ['#ff6fd0', '#7df0ff', '#b48bff'][(i + k) % 3], [x, h / 2, z], [0, k, x * -0.4]))),
 };
 /** Molinillo: torre con aspas que giran tumbadas sobre el campo. */
+/** Molino a caballo del campo: la bola pasa por debajo cuando las aspas (fans) no cierran el hueco. */
+export function windmill(gate, half) {
+  const wing = half - gate + 0.1, fans = [-1, 1].map(s => at(group([0, 1, 2, 3].map(i => at(group(mesh(chip(0.46, 1.1, 0.08, 0.02), i % 2 ? '#ffffff' : '#ff5a43', [0, 0.84, 0]), mesh(chip(0.1, 1.42, 0.07, 0.02), '#7a4a2b', [0, 0.72, 0])), [], [0, 0, (i * Math.PI) / 2])), mesh(cyl(0.16, 0.16, 0.16, 8), '#ffd35c', [0, 0, 0], [Math.PI / 2, 0, 0])), [0, 1.52, s * 0.8]));
+  const g = group([-1, 1].map(s => mesh(chip(wing, 0.66, 0.6, 0.05), '#f2e6d0', [s * (gate + wing / 2), 0.33, 0])), mesh(chip(gate * 2 + 0.9, 0.2, 0.9, 0.04), '#b9643c', [0, 0.76, 0]), mesh(cyl(0.44, 0.66, 1.3, 8), '#fff6e6', [0, 1.5, 0]), mesh(cone(0.66, 0.72, 8), '#e5563f', [0, 2.5, 0]), ...fans); g.fans = fans; return g;
+}
 export const mill = w => group(mesh(cyl(0.3, 0.42, 1, 8), '#ffffff', [0, 0.5, 0]), mesh(cone(0.5, 0.5, 8), '#e5563f', [0, 1.25, 0]), [-1, 1].map(s => [mesh(chip(w, 0.34, 0.34, 0.05), s > 0 ? '#ffd35c' : '#e5563f', [(s * w) / 2, 0.32, 0])]));
 
 const puck = (key, c) => group(mesh(cyl(1.15, 1.3, 0.34, 12), c, [0, -1.72, 0]), build(key));

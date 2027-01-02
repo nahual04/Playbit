@@ -308,3 +308,17 @@ test('Golazo: las habilidades cuestan energía y el muro para un tiro y desapare
   const a = ready(); assert.ok(a.use('iman')); Object.assign(a.ball, { x: 3, z: 3, vx: 0, vz: 0 }); run(a, 90); assert.ok(Math.hypot(a.ball.x - a.me.x, a.ball.z - a.me.z) < 2.6);
   for (const q of Object.values(SKILLS)) assert.ok(q.cost > 0 && q.cost <= 10); assert.ok(L > 0);
 });
+
+test('Minigolf: la arena frena, las cuestas empujan hacia abajo y molinos y pistones cierran y abren el paso', async () => {
+  const { makeCourse, playHole, lift, lie } = await import('../public/js/hoyos.js'), seen = {}, L = s => Array.from({ length: 40 }, (_, z) => ({ x: 0, z: -z * 0.34, a: 0, s: z * 0.34, h: 1.5, y: s * z * 0.34, g: s }));
+  const lane = (items, s = 0) => { const pts = L(s), rim = [{ x: -1.5, z: 0.5, y: 0 }, { x: -1.5, z: -13, y: 0 }, { x: 1.5, z: -13, y: 0 }, { x: 1.5, z: 0.5, y: 0 }]; return playHole({ pts, rim, segs: rim.map((p, i) => { const q = rim[(i + 1) % 4]; return { a: [p.x, p.z], b: [q.x, q.z], r: 0 }; }), items, tee: { x: 0, z: -1 }, cup: { x: 9, z: 9 } }); };
+  const far = (w, p) => { w.hit(0, p); for (let i = 0; i < 1200; i++) if (w.tick(1 / 60).some(e => e.e === 'rest')) break; return -1 - w.z; }, sand = [{ kind: 'arena', x: 0, z: -3, r: 1.3 }];
+  const free = far(lane([]), 0.45), stuck = far(lane(sand), 0.45); assert.ok(stuck > 1 && stuck < free * 0.6, `arena ${stuck} libre ${free}`);
+  assert.ok(far(lane([], 0.25), 0.45) < free * 0.8); const back = lane([], 0.6); back.hit(0, 0.4); for (let i = 0; i < 300; i++) back.tick(1 / 60); assert.ok(back.z > -1.2, 'debía rodar cuesta abajo');
+  for (let lv = 1; lv <= 10; lv++) for (let s = 0; s < 12; s++) for (const h of makeCourse(lv, 'd' + s)) {
+    const top = Math.max(...h.pts.map(p => p.y)); if (lv < 4) assert.equal(top, 0); else if (top > 0.3) seen[lv] = (seen[lv] || 0) + 1; for (const o of h.items) { seen[o.kind] = 1; assert.ok(Math.abs(lie(h.pts, o.x, o.z).g) < 0.05, `${o.kind} en cuesta`); }
+    assert.ok(Math.abs(lie(h.pts, h.cup.x, h.cup.z).g) < 0.05 && Math.abs(lie(h.pts, h.tee.x, h.tee.z).g) < 0.05);
+    for (const o of h.items) { let shut = 0; for (let t = 0; t < 20; t += 0.1) { const w = playHole(h); if (o.kind === 'pistones') { const up = [-1, 0, 1].filter(k => lift(o, k, t) > 0.3).length; assert.ok(up < 3); } if (o.kind === 'molino') { w.t = t; w.tick(1 / 200); shut += w.bars.some(b => b.o === o) ? 1 : 0; } } if (o.kind === 'molino') assert.ok(shut > 50 && shut < 150); }
+  }
+  for (let lv = 4; lv <= 10; lv++) assert.ok(seen[lv] >= 24, `pocos desniveles en ${lv}: ${seen[lv]}`); for (const k of ['molino', 'pistones', 'aspas', 'vaiven', 'arena']) assert.ok(seen[k], k);
+});
