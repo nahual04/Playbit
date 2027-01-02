@@ -42,7 +42,7 @@ export const SCHEMA = [
   "DELETE FROM results WHERE code IN (SELECT c.code FROM challenges c WHERE c.game = 'board' AND (SELECT COUNT(*) FROM results r WHERE r.code = c.code) < 2)",
 ];
 
-const GAMES = ['flags', 'trivia', 'math', 'sudoku', 'memory', 'count', 'shadow', 'series', 'words', 'soup', 'cross', 'drive', 'air', 'board'];
+const GAMES = ['flags', 'trivia', 'math', 'sudoku', 'memory', 'count', 'shadow', 'series', 'words', 'soup', 'cross', 'drive', 'air', 'board', 'soccer', 'golf'];
 const MAX_ROUND = 900; // techo de una ronda perfecta del nivel 10
 const MAX_ENDLESS = 1000; // Volantazo y Escuadrón no tienen fin: tope de una partida (MAX en road.js, MAX_AIR en squad.js)
 const MAX_MARK = 36000; // en los retos de Escuadrón la marca es el tiempo, en décimas de segundo
@@ -50,7 +50,7 @@ const roundCap = g => (g === 'drive' || g === 'air' ? MAX_ENDLESS : MAX_ROUND), 
 const askCap = g => (g === 'board' ? 30 : g === 'soup' || g === 'cross' ? 20 : 10);
 const MAX_BODY = 65536;
 const MAX_SAVE = 48000, MAX_SUBS = 10;
-const NAMES = { flags: 'Banderas', trivia: 'Trivia', math: 'Mates', sudoku: 'Sudoku', memory: 'Parejas', count: 'Contar', shadow: 'Sombras', series: 'Series', words: 'Ahorcado', soup: 'Sopa de letras', cross: 'Crucigrama', drive: 'Volantazo', air: 'Escuadrón', board: 'Sabelotodo' };
+const NAMES = { flags: 'Banderas', trivia: 'Trivia', math: 'Mates', sudoku: 'Sudoku', memory: 'Parejas', count: 'Contar', shadow: 'Sombras', series: 'Series', words: 'Ahorcado', soup: 'Sopa de letras', cross: 'Crucigrama', drive: 'Volantazo', air: 'Escuadrón', board: 'Sabelotodo', soccer: 'Golazo', golf: 'Minigolf' };
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 export class Bad extends Error { constructor(status, msg) { super(msg); this.status = status; } }

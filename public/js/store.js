@@ -6,12 +6,12 @@ import { PRIZE, WIN } from './board.js';
 
 const KEY = 'playbit:v1';
 const game = () => ({ rounds: 0, answered: 0, correct: 0, points: 0 });
-const IDS = ['flags', 'trivia', 'math', 'sudoku', 'memory', 'count', 'shadow', 'series', 'words', 'soup', 'cross', 'drive', 'air', 'board'];
+const IDS = ['flags', 'trivia', 'math', 'sudoku', 'memory', 'count', 'shadow', 'series', 'words', 'soup', 'cross', 'drive', 'air', 'board', 'soccer', 'golf'];
 const each = f => Object.fromEntries(IDS.map(k => [k, f()]));
 const fresh = () => ({
   name: 'Jugador ' + (100 + Math.floor(Math.random() * 900)), named: false, avatar: ['zorro', 'robot', 'dino', 'pan', 'gato', 'hongo'][Math.floor(Math.random() * 6)], points: 0,
   games: each(game),
-  count: { hardFlags: 0, voice: 0, swipePerfect: 0, triviaPerfect: 0, hardMath: 0, sudoku: 0, sudoku9: 0, memory: 0, soup: 0, cross: 0, gas: 0, kills: 0, board: 0, sent: 0, wins: 0, losses: 0 },
+  count: { hardFlags: 0, voice: 0, swipePerfect: 0, triviaPerfect: 0, hardMath: 0, sudoku: 0, sudoku9: 0, memory: 0, soup: 0, cross: 0, gas: 0, kills: 0, board: 0, soccer: 0, shut: 0, golf: 0, aces: 0, sent: 0, wins: 0, losses: 0 },
   streak: 0, bestStreak: 0, days: {}, weeks: {}, ms: 0,
   v: 2, levels: each(() => 1), stars: each(() => ({})), sudokuSave: null, best: { drive: 0, half: true, air: 0 }, ach: {}, shelf: Array(6).fill(null), vs: {}, seenVs: {}, sound: true, queue: [],
 });
@@ -136,6 +136,14 @@ export const ACHIEVEMENTS = [
   ['viajero', 'Viajero sabio', 'Acierta 50 preguntas en Sabelotodo', () => G('board').correct, 50],
   ['expreso5', 'Gran maquinista', 'Gana 5 partidas de Sabelotodo', () => C().board, 5],
   ['viajero200', 'Mapa completo', 'Acierta 200 preguntas en Sabelotodo', () => G('board').correct, 200],
+  ['gol25', 'Goleador', 'Mete 25 goles en Golazo', () => G('soccer').correct, 25],
+  ['gol200', 'Bota de oro', 'Mete 200 goles en Golazo', () => G('soccer').correct, 200],
+  ['valla', 'Portería a cero', 'Gana un partido sin recibir goles', () => C().shut, 1],
+  ['soccer10', 'Campeón de la liga', 'Completa el nivel 10 de Golazo', () => TEN('soccer'), 1],
+  ['hoyos30', 'Buen golpe', 'Mete la bola en 30 hoyos', () => G('golf').correct, 30],
+  ['hoyoUno', 'Hoyo en uno', 'Mete la bola con un solo golpe', () => C().aces, 1],
+  ['hoyoUno10', 'Puntería fina', 'Consigue 10 hoyos en uno', () => C().aces, 10],
+  ['golf10', 'Chaqueta verde', 'Completa el nivel 10 de Minigolf', () => TEN('golf'), 1],
   ['racha', 'En racha', 'Encadena 15 aciertos seguidos', () => state.bestStreak, 15],
   ['racha30', 'Imparable', 'Encadena 30 aciertos seguidos', () => state.bestStreak, 30],
   ['dias', 'Constante', 'Juega 3 días seguidos', () => dayStreak(), 3],
@@ -176,7 +184,7 @@ function addPoints(gameId, points, id = newSeed() + newSeed()) {
 }
 
 /** Anota una partida terminada. log = [{ diff, ok, points, mode }] (una entrada por pregunta). Completarla abre el nivel siguiente. */
-export function record({ game: id, level, versus, points, correct, total, ms, log = [], sudoku, cans = 0, kills = 0, mark = 0, won, done, stars = 0, round }) {
+export function record({ game: id, level, versus, points, correct, total, ms, log = [], sudoku, cans = 0, kills = 0, mark = 0, aces = 0, against = 1, won, done, stars = 0, round }) {
   const g = G(id), c = C(), perfect = correct === total && total >= 10;
   let opened = 0;
   if (done && !versus) {
@@ -195,6 +203,8 @@ export function record({ game: id, level, versus, points, correct, total, ms, lo
   if (id === 'sudoku' && correct) { c.sudoku++; if (sudoku.size === 9) c.sudoku9++; }
   if (['memory', 'soup', 'cross'].includes(id) && done) c[id]++;
   if (id === 'board' && won) c.board++;
+  if (id === 'soccer' && done) { c.soccer++; if (!against) c.shut++; }
+  if (id === 'golf') { c.aces += aces; if (done) c.golf++; }
   if (id === 'drive') { c.gas += cans; state.best.drive = Math.max(state.best.drive, points); }
   if (id === 'air') { c.kills += kills; state.best.air = Math.max(state.best.air, mark); } // décimas de segundo
   const up = addPoints(id, points, round);

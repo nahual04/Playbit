@@ -257,3 +257,31 @@ test('crucigrama: completo, conectado y sin letras pegadas que no sean palabra',
   }
   assert.equal(P.lettersScore(100, 5, 10, 0, 0.1), 50); assert.equal(P.lettersScore(100, 10, 10, 50, 0.1), 40);
 });
+
+test('Golazo: los partidos terminan, el balón no sale del campo y ganar depende del nivel', async () => {
+  const { makeMatch, soccerPoints, soccerStars, RIVALS, PEGS, W, L } = await import('../public/js/futbol.js');
+  assert.equal(RIVALS.length, 10); assert.equal(PEGS.length, 10);
+  for (const lv of [1, 5, 10]) for (const seed of ['a', 'b']) {
+    const m = makeMatch(lv, seed); let end = false;
+    for (let t = 0; t < 600 && !end; t += 1 / 60) { end = m.tick(1 / 60, { x: m.ball.x * 0.3, z: 9 }).some(e => e.e === 'end'); assert.ok(Math.abs(m.ball.x) <= W + 0.01 && Math.abs(m.ball.z) <= L + 1.01 && Number.isFinite(m.ball.vx)); assert.ok(m.cpu.z < 0 && m.me.z > 0); }
+    assert.ok(end, `nivel ${lv} sin final`); assert.ok(m.t < 200);
+  }
+  assert.ok(soccerPoints(10, [5, 0]) <= 900 && soccerPoints(1, [5, 4]) > soccerPoints(1, [4, 5])); assert.equal(soccerStars([5, 1]), 3); assert.equal(soccerStars([2, 5]), 0);
+});
+test('Minigolf: misma semilla, mismos hoyos; la salida y el hoyo quedan dentro y la bola siempre se detiene', async () => {
+  const { makeCourse, playHole, golfPoints, HOLES } = await import('../public/js/hoyos.js');
+  for (let lv = 1; lv <= 10; lv++) for (let s = 0; s < 6; s++) {
+    const c = makeCourse(lv, 's' + s); assert.equal(c.length, HOLES); assert.equal(JSON.stringify(c), JSON.stringify(makeCourse(lv, 's' + s)));
+    for (const h of c) {
+      const w = playHole(h); assert.ok(w.inside(h.tee.x, h.tee.z) && w.inside(h.cup.x, h.cup.z)); assert.ok(h.par >= 2 && h.par <= 7);
+      for (const [a, p] of [[0.3, 1], [2, 0.6], [4.4, 1]]) { const g = playHole(h); g.hit(a, p); let n = 0; while (n++ < 1200 && !g.tick(1 / 60).some(e => ['rest', 'in', 'splash'].includes(e.e))); assert.ok(n < 1200, 'la bola no se detuvo'); assert.ok(g.out || g.inside(g.x, g.z), 'atravesó un borde'); }
+    }
+  }
+  assert.ok(golfPoints(10, Array(3).fill({ par: 6, hits: 1, in: true })) <= 900); assert.equal(golfPoints(1, [{ par: 3, hits: 8, in: false }]), 0);
+});
+test('cada logro tiene id y nombre propios y su medalla', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs'), dir = new URL('../public/js/', import.meta.url), src = readFileSync(new URL('store.js', dir), 'utf8');
+  const list = [...src.slice(src.indexOf('ACHIEVEMENTS')).matchAll(/^ {2}\['([A-Za-z0-9]+)', '([^']+)'/gm)], all = readdirSync(dir).filter(f => f.endsWith('.js')).map(f => readFileSync(new URL(f, dir), 'utf8')).join('\n');
+  assert.ok(list.length >= 79); assert.equal(new Set(list.map(m => m[1])).size, list.length); assert.equal(new Set(list.map(m => m[2])).size, list.length);
+  for (const [, id] of list) assert.match(all, new RegExp(`\\b${id}: (\\(\\) =>|of\\()`), `falta la medalla ${id}`);
+});

@@ -5,7 +5,7 @@
   --sky: #3f88dd; --sky2: #6db0f1; --ink: #101632; --mut: #55607f; --line: #e3eaf5; --paper: #fff; --wash: #eef4fc;
   --blue: #1729f2; --red: #e2362b; --ok: #0d8a57; --no: #d92d20;
   --flags: #0f7358; --trivia: #8c2a55; --math: #f6b62c; --sudoku: #14305c; --versus: #dd3b2c;
-  --memory: #5b34c9; --count: #ff9a4a; --shadow: #9aa2ff; --series: #0a7d95; --words: #c92f78; --soup: #9bd13f; --cross: #f2d3a0; --drive: #41395c; --air: #1f6fb5; --board: #b3402f;
+  --memory: #5b34c9; --count: #ff9a4a; --shadow: #9aa2ff; --series: #0a7d95; --words: #c92f78; --soup: #9bd13f; --cross: #f2d3a0; --drive: #41395c; --air: #1f6fb5; --board: #b3402f; --soccer: #1f8a4c; --golf: #1f7fc4;
   --r: 26px; --r2: 16px; --ease: cubic-bezier(.2, .8, .2, 1);
   --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px);
 }
@@ -483,3 +483,14 @@ body[data-s=logros] { background: #2a1766; } .awards { color: #fff; background: 
 .tri div:nth-child(4) { background: #a8e6c3; } .n4 div:nth-child(4) { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 10px; padding-block: 9px; } .n4 div:nth-child(4) span { margin: 0; } .n4 div:nth-child(4) dt { order: 1; } .n4 div:nth-child(4) dd { order: 2; } .end:not(.wait) .tri div:nth-child(4) { animation-delay: .8s; }
 @media (orientation: portrait) { .end:has(.n4) { gap: 9px; } .end:has(.n4) h1 { font-size: clamp(36px, 10.6vw, 64px); white-space: nowrap; } .end:has(.n4) .hero3 { width: min(44vw, 210px, 20dvh); } .n4 { gap: 8px; } .n4 div:not(:nth-child(4)) span { display: none; } .n4 div { padding-block: 9px; } }
 @media (orientation: portrait) and (max-height: 700px) { .end:has(.n4) .hero3 { width: 13dvh; } .end:has(.n4) { gap: 6px; padding-block: 8px; } .end:has(.n4) .gain b { font-size: 36px; } .end:has(.n4) .nextlv { padding: 8px 14px 12px; } .end:has(.n4) .nextlv p { margin-bottom: 6px; } .end:has(.n4) .acts { gap: 6px; } .end:has(.n4) .acts .btn { min-height: 46px; } .n4 div { padding-block: 5px; } .n4 dd { font-size: 20px; } .end:has(.n4) .stars.big i { font-size: 26px; } .end:has(.n4) .stars.big i:nth-child(2) { font-size: 32px; } }
+
+/* ================= Golazo y Minigolf ================= */
+.k-soccer, .g-soccer { --c: var(--soccer); --t: #fff; } .k-golf, .g-golf { --c: var(--golf); --t: #fff; }
+.e-soccer { --e1: #35b35c; --e2: #14506e; } .e-golf { --e1: #35a7e0; --e2: #1d5f4a; }
+.g-sport .tag b { font-variant-numeric: tabular-nums; } .g-sport.g-soccer { background: #dcae72; } .g-sport.g-golf { background: #2f78c2; }
+.vs2 { gap: 8px; padding: 0 8px; } .vs2 img { width: 34px; height: 34px; } .vs2 b { font-size: 24px; min-width: 16px; text-align: center; } .vs2 i { font-style: normal; opacity: .6; } .g-soccer .clk { min-width: 72px; justify-content: center; } .g-soccer .clk.hurry { background: #d5322a; }
+.g-golf .tag { gap: 6px; } .g-golf .road { transition: opacity .24s; } .g-golf.swap .road { opacity: 0; }
+@media (max-width: 360px) { .g-sport .tag { padding-inline: 9px; font-size: 14px; } .g-sport .bar { gap: 6px; } }
+@media (orientation: landscape) and (max-height: 500px) { .g-sport .how { top: auto; bottom: 10px; } }
+@media (prefers-reduced-motion: reduce) { .g-golf .road { transition: none; } }
+.g-sport .how { top: auto; bottom: calc(16px + env(safe-area-inset-bottom)); } .g-sport .pops b { z-index: 5; }
