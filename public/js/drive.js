@@ -37,7 +37,7 @@ export function playDrive({ el, seed, onScore, onEnd, onQuit }) {
   patrol.visible = false; scene.add(patrol); let rear = 0, wail = 0;
 
   /* estado */
-  let s = 0, t = 0, lane = 2, x = LANES[2], vx = 0, points = 0, lives = LIVES, cans = 0, passed = 0, slow = 1, safe = 0, shake = 0, go = false, over = 0, skid = 0, bump = 0, aimX = null, dead = false, raf = 0, last = 0, ease = 1, gear = 0, moved = false;
+  let s = 0, t = 0, lane = 2, x = LANES[2], vx = 0, points = 0, lives = LIVES, cans = 0, passed = 0, slow = 1, safe = 0, shake = 0, go = false, over = 0, skid = 0, bump = 0, aimX = null, dead = false, raf = 0, last = 0, ease = 1, gear = 0, moved = false, top = 0;
   const things = [], wrecks = [], timers = [], hum = motor();
   const later = (f, ms) => timers.push(setTimeout(() => !dead && f(), ms));
   const say = (text, cls, px = x, up = 0) => { // cartel que sube desde el coche
@@ -47,7 +47,7 @@ export function playDrive({ el, seed, onScore, onEnd, onQuit }) {
   const report = () => onScore?.({ score: points, correct: 0, total: 1, ms: Math.round(t * 1000) });
   const steer = d => { if (!go || over || paused()) return; const n = Math.max(0, Math.min(3, lane + d)); if (n !== lane) { lane = n; sound('whoosh'); if (!moved) { moved = true; $('.how', el).classList.add('out'); } } };
   const paused = () => document.hidden || $('#layer').childElementCount > 0 || gone();
-  const finish = () => { const r = { points, correct: 0, total: 1, ms: Math.round(t * 1000), log: [], done: true, stars: driveStars(points), cans, passed, km: s / 1000 }; onEnd(r); };
+  const finish = () => { const r = { points, correct: 0, total: 1, ms: Math.round(t * 1000), log: [], done: true, stars: driveStars(points), cans, passed, top, km: s / 1000 }; onEnd(r); };
 
   function crash(o, text = '¡Choque!') {
     o.gone = true; lives--; safe = 1.9; slow = 0.45; shake = calm() ? 0 : 1; const z = o.m.position.z, tint = { sedan: '#3f9a5e', sedan2: '#ff9f2e', rayas: '#7b45d6', taxi: '#ffc91f', policia: '#3b9be0', helados: '#ff8fbd', bus: '#2f7fd6' }[o.type];
@@ -115,7 +115,7 @@ export function playDrive({ el, seed, onScore, onEnd, onQuit }) {
     for (let i = wrecks.length; i--;) { const w = wrecks[i]; w.t += dt; w.vy -= 26 * dt; const p = w.m.position; p.x += w.vx * dt; p.z += w.vz * dt + ds * 0.6; p.y += w.vy * dt; if (p.y < 0) { p.y = 0; w.vy *= -0.35; w.rx *= 0.5; w.rz *= 0.4; } w.m.rotation.x += w.rx * dt; w.m.rotation.y += w.ry * dt; w.m.rotation.z += w.rz * dt; if (w.t < 1.1 && Math.random() < dt * 30) puff({ x: p.x, y: p.y + 1, z: p.z, vy: 3, life: 0.7, size: 0.7 }); if (w.t > 2 || p.z > 25) { scene.remove(w.m); wrecks.splice(i, 1); } }
     if (over > 0.4 && Math.random() < dt * 22) { const q = { x: x + rand(-0.5, 0.5), y: 1.4, z: rand(-1, 1), vx: 0, vz: 0, g: 0, vy: rand(3, 5), life: 0.8, size: rand(0.5, 0.9) }; Math.random() < 0.5 ? puff(q) : flame({ ...q, size: q.size * 0.8, c: FLAMES[Math.floor(rand(0, 5))] }); };
     chase(dt, v); fx.step(dt, ds); hum.set(Math.min(1.7, v / FAST)); shake = Math.max(0, shake - dt * 1.7);
-    const kmh = String(Math.round(v * 3.2)), h = $('.kmh b', el); if (h.textContent !== kmh) h.textContent = kmh;
+    top = Math.max(top, Math.round(v * 3.2)); const kmh = String(Math.round(v * 3.2)), h = $('.kmh b', el); if (h.textContent !== kmh) h.textContent = kmh;
     aim(v);
   }
   /* cámara: en vertical, alta y lejos para que quepan los 4 carriles; en horizontal, más baja */

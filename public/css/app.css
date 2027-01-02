@@ -478,3 +478,8 @@ body[data-s=logros] { background: #2a1766; } .awards { color: #fff; background: 
 
 /* Filtro de logros */
 .afilt { max-width: 520px; margin-bottom: 18px; background: rgb(255 255 255 / .14); } .afilt b { font-size: 16px; } .achs li[hidden], .none[hidden] { display: none; } .none { padding: 48px 20px; text-align: center; font-size: 18px; font-weight: 600; line-height: 1.4; }
+
+/* Final con cuatro datos (Volantazo): la velocidad máxima ocupa su propia fila */
+.tri div:nth-child(4) { background: #a8e6c3; } .n4 div:nth-child(4) { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 10px; padding-block: 9px; } .n4 div:nth-child(4) span { margin: 0; } .n4 div:nth-child(4) dt { order: 1; } .n4 div:nth-child(4) dd { order: 2; } .end:not(.wait) .tri div:nth-child(4) { animation-delay: .8s; }
+@media (orientation: portrait) { .end:has(.n4) { gap: 9px; } .end:has(.n4) h1 { font-size: clamp(36px, 10.6vw, 64px); white-space: nowrap; } .end:has(.n4) .hero3 { width: min(44vw, 210px, 20dvh); } .n4 { gap: 8px; } .n4 div:not(:nth-child(4)) span { display: none; } .n4 div { padding-block: 9px; } }
+@media (orientation: portrait) and (max-height: 700px) { .end:has(.n4) .hero3 { width: 13dvh; } .end:has(.n4) { gap: 6px; padding-block: 8px; } .end:has(.n4) .gain b { font-size: 36px; } .end:has(.n4) .nextlv { padding: 8px 14px 12px; } .end:has(.n4) .nextlv p { margin-bottom: 6px; } .end:has(.n4) .acts { gap: 6px; } .end:has(.n4) .acts .btn { min-height: 46px; } .n4 div { padding-block: 5px; } .n4 dd { font-size: 20px; } .end:has(.n4) .stars.big i { font-size: 26px; } .end:has(.n4) .stars.big i:nth-child(2) { font-size: 32px; } }
