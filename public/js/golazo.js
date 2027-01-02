@@ -1,13 +1,22 @@
 // Golazo: fútbol de mesa en 3D contra un rival. Tu avatar es el jugador. futbol.js lleva la simulación; aquí se dibuja y se maneja.
 import * as T from '../vendor/three-2.js';
 import { Mould, arc, stand, frameAll, open3d } from './escena.js';
-import { makeMatch, SKILLS, FULL, RIVALS, W, L, G, MAN, BALL, CURVE, GOALS, TIME, soccerPoints, soccerStars } from './futbol.js';
+import { makeMatch, SKILLS, LIFE, RIVALS, W, L, G, MAN, BALL, CURVE, GOALS, TIME, soccerPoints, soccerStars } from './futbol.js';
 import { football, DECOR } from './deportes.js';
 import { kit, AVATARS } from './models.js';
 import { rand } from './sparks.js';
-import { $, icon, img, clock, sound, calm, burst } from './ui.js';
-const { mesh, cyl, box, ball: orb, chip } = kit;
-const LOOK = { super: ['fire', 'blast', '#ff7a1a'], muro: ['wall', 'grow', '#e0563f'], hielo: ['snowflake', 'freeze', '#27a7e0'], gigante: ['arrows-out-simple', 'grow', '#8a4fe0'], iman: ['magnet-straight', 'power', '#e0357f'] }; // icono, sonido y color de cada habilidad
+import { $, img, clock, sound, calm, burst } from './ui.js';
+const { mesh, group, at, cyl, box, cone, ball: orb, chip } = kit;
+const LOOK = { super: ['blast', '#ff7a1a'], muro: ['grow', '#d9472f'], hielo: ['freeze', '#1f9ad8'], gigante: ['grow', '#8a4fe0'], iman: ['power', '#2b3a67'] }; // sonido y color de cada habilidad
+/** Figura de cada habilidad, sobre una ficha de su color. */
+const FIGURE = {
+  super: () => group(mesh(cone(0.44, 1.05, 7), '#ff5a1f', [0, 0.1, 0]), mesh(cone(0.27, 0.66, 7), '#ffd23d', [0, -0.06, 0.24]), [-1, 1].map(s => mesh(cone(0.23, 0.6, 6), '#ff8a1f', [s * 0.34, -0.14, 0], [0, 0, -s * 0.3]))),
+  muro: () => group([0, 1, 2].map(y => (y % 2 ? [-0.46, 0, 0.46] : [-0.24, 0.24]).map(x => mesh(chip(y % 2 && x ? 0.3 : 0.44, 0.26, 0.34, 0.03), ['#e8793f', '#f6ead6', '#f29257'][y], [x * (y % 2 ? 0.86 : 1), (y - 1) * 0.3, 0])))),
+  hielo: () => group([0, 1, 2].map(i => mesh(chip(0.17, 1.15, 0.17, 0.03), '#e8f8ff', [0, 0, 0], [0, 0, (i * Math.PI) / 3])), mesh(orb(0.25, 0), '#8fdcff', [0, 0, 0.05])),
+  gigante: () => group(mesh(cone(0.48, 0.52, 4), '#ffe14d', [0, 0.3, 0], [0, Math.PI / 4, 0]), mesh(chip(0.34, 0.56, 0.34, 0.04), '#ffe14d', [0, -0.2, 0])),
+  iman: () => group([-1, 1].map(s => [mesh(chip(0.25, 0.5, 0.28, 0.03), '#ff4058', [s * 0.3, 0, 0]), mesh(chip(0.26, 0.2, 0.3, 0.03), '#ffffff', [s * 0.3, 0.34, 0])]), mesh(chip(0.85, 0.27, 0.28, 0.06), '#ff4058', [0, -0.3, 0])),
+};
+const token = kind => { const g = group(mesh(cyl(0.86, 0.94, 0.16, 16), '#ffffff', [0, 0.1, 0]), mesh(cyl(0.72, 0.72, 0.1, 16), LOOK[kind][1], [0, 0.17, 0]), at(FIGURE[kind](), [0, 0.95, 0], [-0.35, 0, 0], 1.05)); g.traverse(m => { m.castShadow = !!m.isMesh; }); return g; };
 
 const BLUE = '#2f6fe0', RED = '#e5392d';
 const LANDS = {
@@ -61,8 +70,7 @@ export function playSoccer({ el, seed, level, avatar, onScore, onEnd, onQuit }) 
   const keys = new Set();
   const s = open3d({ el, cls: 'g-soccer', label: 'Campo de fútbol visto desde arriba', sky: C.sky, onQuit, tick, resize, key, span: 17,
     bar: `<i class="gapx"></i><span class="tag vs2" role="status" aria-label="Marcador">${img('avatar:' + avatar, 96)}<b class="a">0</b><i>-</i><b class="b">0</b>${img(foeKey, 96)}</span><i class="gapx"></i><span class="tag clk" role="timer" aria-label="Tiempo que queda"><b>${clock(TIME * 1000)}</b></span>`,
-    how: 'Arrastra para golpear el balón y toca una habilidad si tienes energía' });
-  $('.game', el).insertAdjacentHTML('beforeend', `<div class="sk" role="group" aria-label="Habilidades"><div class="nrg" role="img" aria-label="Energía"><i></i></div>${Object.entries(SKILLS).map(([k, q], i) => `<button data-k="${k}" style="--k:${LOOK[k][2]}" aria-label="${q.name}, cuesta ${q.cost} de energía"><u>${q.cost}</u>${icon(LOOK[k][0])}<span>${q.name}</span><kbd>${i + 1}</kbd></button>`).join('')}</div>`);
+    how: 'Arrastra para golpear el balón. Mándalo contra las habilidades para ganarlas' });
   const { scene, cam, fx } = s; scene.add(pitch(rival.land, m.pegs));
   const man = (key, c, o) => { const g = new T.Group(), a = stand(key, 2.75), base = mesh(cyl(MAN, MAN * 1.04, 0.34, 18), c, [0, 0.2, 0]); base.castShadow = true; a.position.y = 0.36; if (a.wide > 2.6) a.body.scale.multiplyScalar(2.6 / a.wide); g.add(base, a); g.man = a; g.position.set(o.x, 0, o.z); scene.add(g); return g; };
   const me = man('avatar:' + avatar, BLUE, m.me), foe = man(foeKey, RED, m.cpu), globe = football(BALL); scene.add(globe);
@@ -84,27 +92,28 @@ export function playSoccer({ el, seed, level, avatar, onScore, onEnd, onQuit }) 
   }
   const puff = (x, z, colors, n = 18, dz = 0) => { for (let i = 0; i < n; i++) fx.flame({ x: x + rand(-0.4, 0.4), y: rand(0.3, 1.4), z, vx: rand(-5, 5), vy: rand(2, 7), vz: dz * rand(1, 5), g: 14, life: rand(0.5, 0.9), size: rand(0.16, 0.38), c: colors[i % colors.length] }); };
 
-  /* botones de habilidades: se tocan con otro dedo sin soltar al personaje */
-  const pads = [...el.querySelectorAll('.sk button')], nrg = $('.nrg i', el); let lastE = -1;
-  function cast(kind) {
-    if (!go || s.paused()) return; const b = pads.find(q => q.dataset.k === kind);
-    if (!m.use(kind)) { sound('wall'); if (!calm()) b.animate([{ transform: 'none' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'none' }], 200); return; }
-    sound(LOOK[kind][1]); navigator.vibrate?.(20); s.say(`¡${SKILLS[kind].name}!`, 'good', null, '56%'); if (kind === 'hielo') puff(m.cpu.x, m.cpu.z, ['#ffffff', '#a9e4ff', '#5cc4f2']); used(); gauge();
+  /* habilidades que esperan en el campo */
+  const shown = new Map();
+  function spots(dt) {
+    for (const o of m.orbs) if (!shown.has(o.id)) { const g = token(o.kind); g.position.set(o.x, 0, o.z); g.scale.setScalar(0.01); scene.add(g); shown.set(o.id, { g, o }); }
+    for (const [id, q] of shown) {
+      const on = m.orbs.includes(q.o), left = LIFE - (m.t - q.o.t), blink = on && left < 3 && Math.sin(left * 12) < -0.2; q.k = Math.max(0, Math.min(1, (q.k || 0) + (on ? dt * 4 : -dt * 7))); q.g.visible = !blink; q.g.scale.setScalar(Math.max(0.01, q.k * (2 - q.k)));
+      const f = q.g.children[2], wide = s.W > s.H * 1.05; f.rotation.order = 'YXZ'; f.rotation.x = wide ? -0.85 : -0.5; f.position.y = 0.95 + (calm() ? 0 : Math.sin(face * 3 + id) * 0.12); f.rotation.y = (wide ? Math.PI / 2 : 0) + (calm() ? 0 : Math.sin(face * 2 + id) * 0.5); if (!on && !q.k) { s.free(q.g); shown.delete(id); }
+    }
   }
-  function gauge() {
-    const e = Math.floor(m.me.energy * 10) / 10; if (e !== lastE) { lastE = e; nrg.style.width = (e / FULL) * 100 + '%'; }
-    for (const b of pads) { const k = b.dataset.k, on = k === 'muro' ? m.me.wall : k === 'hielo' ? m.cpu.hielo > 0 : m.me[k] > 0, can = m.me.energy >= SKILLS[k].cost; b.classList.toggle('on', on); b.classList.toggle('can', can && !on); }
-  }
-  for (const b of pads) { b.onpointerdown = e => { e.preventDefault(); cast(b.dataset.k); }; b.onclick = e => { if (!e.detail) cast(b.dataset.k); }; } // onclick solo para lectores de pantalla y teclado
 
   function resize() {
-    const wide = s.W > s.H * 1.05, pts = []; for (const x of [-W - 0.6, W + 0.6]) for (const z of [-L - 1.9, L + 1.9]) pts.push(new T.Vector3(x, 0, z)); pts.push(new T.Vector3(0, wide ? 0 : 2.4, wide ? -L - 4.3 : -L - 1.9));
-    frameAll(cam, pts, wide ? Math.PI / 2 : 0, wide ? 1.1 : 0.94, [-0.97, wide ? 1 - (2 * 116) / s.W : 0.97, -1 + (wide ? 20 : 2 * 112) / s.H, 1 - (2 * 74) / s.H]);
+    const wide = s.W > s.H * 1.05, pts = []; for (const x of [-W - 0.6, W + 0.6]) for (const z of [-L - 1.9, L + 1.9]) pts.push(new T.Vector3(x, 0, z)); pts.push(new T.Vector3(0, wide ? 0 : 2.4, -L - 1.9));
+    frameAll(cam, pts, wide ? Math.PI / 2 : 0, wide ? 1.1 : 0.94, [-0.97, 0.97, -1 + 20 / s.H, 1 - (2 * 74) / s.H]);
   }
   const marks = () => { $('.vs2 .a', el).textContent = m.score[0]; $('.vs2 .b', el).textContent = m.score[1]; };
   const report = () => { const [a, b] = m.score; onScore?.({ score: soccerPoints(level, [a, Math.max(a, b)]), correct: a, total: GOALS, ms: Math.round(m.t * 1000) }); };
   const ON = {
-    blast({ mine }) { sound('blast'); navigator.vibrate?.(mine ? 60 : 30); }, trick({ kind }) { sound(LOOK[kind][1]); s.say(`${rival.name}: ${SKILLS[kind].name}`, 'bad', null, s.H < 500 ? '48%' : '32%'); if (kind === 'hielo') puff(m.me.x, m.me.z, ['#ffffff', '#a9e4ff', '#5cc4f2']); },
+    blast({ mine }) { sound('blast'); navigator.vibrate?.(mine ? 60 : 30); }, orb() { sound('whoosh'); },
+    gain({ kind, mine, x, z }) {
+      sound(mine ? 'star' : 'no'); s.later(() => sound(LOOK[kind][0]), 120); navigator.vibrate?.(mine ? 30 : 0); puff(x, z, [LOOK[kind][1], '#ffffff', '#ffe14d'], 16); s.say(mine ? `¡${SKILLS[kind].name}!` : `${rival.name}: ${SKILLS[kind].name}`, mine ? 'good' : 'bad', null, s.H < 500 ? '48%' : '40%');
+      if (kind === 'hielo') { const q = mine ? m.cpu : m.me; puff(q.x, q.z, ['#ffffff', '#a9e4ff', '#5cc4f2']); }
+    },
     crash({ mine, x }) { sound('brick'); navigator.vibrate?.(40); const q = mine ? 1 : -1; puff(x, q * L, mine ? ['#e8793f', '#f29257', '#f3ead9'] : ['#a9b4c8', '#bdc7d8', '#f3ead9'], 26, -q); s.say(mine ? '¡Parado!' : 'Muro roto', mine ? 'good' : 'fast', null, '46%'); },
     hit({ v }) { sound('kick'); if (v > 9) navigator.vibrate?.(12); }, wall({ v }) { if (v > 3) sound('wall'); }, post() { sound('post'); },
     goal({ mine, x, z }) {
@@ -132,7 +141,7 @@ export function playSoccer({ el, seed, level, avatar, onScore, onEnd, onQuit }) 
     const dx = b.x - ox, dz = b.z - oz, d = Math.hypot(dx, dz); globe.position.set(b.x, BALL, b.z); if (d > 1e-4 && d < 3) globe.rotateOnWorldAxis(spin.set(dz / d, 0, -dx / d), d / BALL);
     if (Math.hypot(b.vx, b.vz) > 17 && !calm() && Math.random() < dt * 60) fx.flame({ x: b.x, y: 0.5, z: b.z, vx: 0, vy: 0.4, vz: 0, g: 0, life: 0.3, size: 0.34, c: C.line });
     const cameraAt = Math.atan2(cam.position.x, cam.position.z); pose(me, m.me, dt, cheer > 0, sulk > 0, !go && !m.over ? cameraAt : undefined); pose(foe, m.cpu, dt, sulk > 0, cheer > 0);
-    dress(dt); gauge();
+    dress(dt); spots(dt);
     fans.forEach((f, i) => { f.position.y = 0.45 + (calm() ? 0 : Math.abs(Math.sin(face * (cheer + sulk > 0 ? 9 : 2.2) + i)) * (cheer + sulk > 0 ? 0.6 : 0.1)); });
   }
 
@@ -144,8 +153,7 @@ export function playSoccer({ el, seed, level, avatar, onScore, onEnd, onQuit }) 
   cv.onpointermove = e => { if (!go || s.paused()) return; if (e.pointerType === 'mouse') { want = keep(s.spot(e)); return used(); } if (hold?.id !== e.pointerId) return; const p = s.spot(e); want = keep({ x: (want || m.me).x + (p.x - hold.p.x) * 1.15, z: (want || m.me).z + (p.z - hold.p.z) * 1.15 }); hold.p = p; used(); };
   cv.onpointerup = cv.onpointercancel = e => { if (hold?.id === e.pointerId) hold = null; };
   const KEY = { ArrowLeft: 'l', a: 'l', A: 'l', ArrowRight: 'r', d: 'r', D: 'r', ArrowUp: 'u', w: 'u', W: 'u', ArrowDown: 'd', s: 'd', S: 'd' };
-  const NUM = Object.keys(SKILLS);
-  function key(k, down) { if (NUM[k - 1]) { if (down) cast(NUM[k - 1]); return true; } const q = KEY[k]; if (!q) return false; if (down) { keys.add(q); used(); } else if (keys.delete(q) && !keys.size) want = null; return true; }
+  function key(k, down) { const q = KEY[k]; if (!q) return false; if (down) { keys.add(q); used(); } else if (keys.delete(q) && !keys.size) want = null; return true; }
 
   s.start(); const cd = $('.count', el), count = n => { if (s.paused()) return s.later(() => count(n), 200); cd.textContent = n || '¡Ya!'; cd.classList.remove('on'); void cd.offsetWidth; cd.classList.add('on'); sound(n ? 'tick' : 'whistle'); if (n) s.later(() => count(n - 1), 700); else { go = true; s.later(() => { cd.textContent = ''; }, 600); s.later(() => s.hint(false), 6000); } };
   s.later(() => count(3), 400);

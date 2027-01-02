@@ -294,19 +294,22 @@ test('Minigolf: el personaje nunca queda entre la cámara y la bola', async () =
   }
 });
 
-test('Golazo: las habilidades cuestan energía y el muro para un tiro y desaparece', async () => {
-  const { makeMatch, SKILLS, L, MAN } = await import('../public/js/futbol.js'), far = { x: -4.5, z: 2 };
+test('Golazo: las habilidades salen al azar en el campo y las gana quien mandó el balón contra ellas', async () => {
+  const { makeMatch, SKILLS, LIFE, W, L, MAN } = await import('../public/js/futbol.js'), far = { x: -4.5, z: 2 };
   const run = (m, n, want = far) => { const l = []; for (let i = 0; i < n; i++) l.push(...m.tick(1 / 60, want).map(e => e.e + (e.mine ?? ''))); return l; };
-  const shoot = m => Object.assign(m.ball, { x: 0.5, z: 6, vx: 0, vz: 18 });
-  const m = makeMatch(1, 'h'); m.me.energy = 5; assert.ok(m.use('muro')); assert.equal(m.me.energy, 0); assert.equal(m.use('super'), false); run(m, 10); shoot(m);
-  assert.ok(run(m, 30).includes('crashtrue')); assert.equal(m.me.wall, false); assert.deepEqual(m.score, [0, 0]); assert.ok(m.ball.vz < 0);
-  shoot(m); assert.ok(run(m, 40).includes('goalfalse')); // sin muro, entra
-  const ready = () => { const q = makeMatch(1, 'i'); q.me.energy = 10; return q; };
-  const s = ready(); assert.ok(s.use('super')); Object.assign(s.me, { x: 0, z: 4 }); Object.assign(s.ball, { x: 0, z: 2.3, vx: 0, vz: 3 }); assert.ok(run(s, 30, { x: 0, z: 4 }).includes('blasttrue')); assert.equal(s.me.super, 0);
-  const i = ready(); assert.ok(i.use('hielo')); const x = i.cpu.x; Object.assign(i.ball, { x: 4, z: 3, vx: 0, vz: 0 }); run(i, 60); assert.equal(i.cpu.x, x); run(i, 120); assert.notEqual(i.cpu.x, x);
-  const g = ready(); assert.ok(g.use('gigante')); run(g, 60); assert.ok(g.me.r > MAN * 1.4); run(g, 420); assert.ok(g.me.r < MAN * 1.05);
-  const a = ready(); assert.ok(a.use('iman')); Object.assign(a.ball, { x: 3, z: 3, vx: 0, vz: 0 }); run(a, 90); assert.ok(Math.hypot(a.ball.x - a.me.x, a.ball.z - a.me.z) < 2.6);
-  for (const q of Object.values(SKILLS)) assert.ok(q.cost > 0 && q.cost <= 10); assert.ok(L > 0);
+  const kinds = new Set(), places = new Set(), by = { true: 0, false: 0 };
+  for (let g = 0; g < 8; g++) { const m = makeMatch(1 + g, 'o' + g); for (let t = 0; t < 3600; t++) for (const e of m.tick(1 / 60, { x: m.ball.x * 0.9, z: m.ball.z + 0.8 })) { if (e.e === 'orb') { kinds.add(e.o.kind); places.add(e.o.x.toFixed(1)); assert.ok(Math.abs(e.o.x) < W - 1 && Math.abs(e.o.z) < L - 2); assert.ok(m.orbs.length <= 2); } if (e.e === 'gain') by[e.mine]++; } }
+  assert.equal(kinds.size, Object.keys(SKILLS).length); assert.ok(places.size > 20); assert.ok(by.true > 5 && by.false > 0, JSON.stringify(by));
+  const orb = (m, kind) => { m.orbs.push({ id: 99, kind, x: 2, z: 3, t: m.t }); Object.assign(m.ball, { x: 2, z: 5, vx: 0, vz: -9 }); };
+  const a = makeMatch(1, 'p'); a.last = 1; orb(a, 'muro'); assert.ok(run(a, 30).includes('gaintrue')); assert.ok(a.me.wall && !a.cpu.wall && !a.orbs.length);
+  const b = makeMatch(1, 'p'); b.last = -1; orb(b, 'muro'); assert.ok(run(b, 30).includes('gainfalse')); assert.ok(b.cpu.wall && !b.me.wall);
+  const c = makeMatch(1, 'p'); c.orbs.push({ id: 99, kind: 'muro', x: 5, z: 8, t: 0 }); c.t = LIFE; run(c, 5); assert.ok(!c.orbs.some(o => o.id === 99));
+  const shoot = m => Object.assign(m.ball, { x: 0.5, z: 6, vx: 0, vz: 18 }), m = makeMatch(1, 'h'); m.give(1, 'muro'); run(m, 10); shoot(m);
+  assert.ok(run(m, 30).includes('crashtrue')); assert.equal(m.me.wall, false); assert.deepEqual(m.score, [0, 0]); shoot(m); assert.ok(run(m, 40).includes('goalfalse')); // sin muro, entra
+  const s = makeMatch(1, 'i'); s.give(1, 'super'); Object.assign(s.me, { x: 0, z: 4 }); Object.assign(s.ball, { x: 0, z: 2.3, vx: 0, vz: 3 }); assert.ok(run(s, 30, { x: 0, z: 4 }).includes('blasttrue')); assert.equal(s.me.super, 0);
+  const i = makeMatch(1, 'i'); i.give(1, 'hielo'); const x = i.cpu.x; Object.assign(i.ball, { x: 4, z: 3, vx: 0, vz: 0 }); run(i, 60); assert.equal(i.cpu.x, x); run(i, 120); assert.notEqual(i.cpu.x, x);
+  const g = makeMatch(1, 'i'); g.give(1, 'gigante'); run(g, 60); assert.ok(g.me.r > MAN * 1.4); run(g, 440); assert.ok(g.me.r < MAN * 1.05);
+  const q = makeMatch(1, 'i'); q.give(1, 'iman'); Object.assign(q.ball, { x: 3, z: 3, vx: 0, vz: 0 }); run(q, 90); assert.ok(Math.hypot(q.ball.x - q.me.x, q.ball.z - q.me.z) < 2.6);
 });
 
 test('Minigolf: la arena frena, las cuestas empujan hacia abajo y molinos y pistones cierran y abren el paso', async () => {
