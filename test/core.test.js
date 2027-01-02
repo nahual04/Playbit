@@ -344,12 +344,24 @@ test('Billar: meter una tuya repite turno, las faltas dan dos tiros y la negra s
   const win = shot((m, q) => { q.at(q.cue, 4.64, -4); q.at(q.black, 4.64, -7.5); q.at(q.foe[0], -3, 5); }, 0, 0.4); assert.equal(win.turn.e, 'over'); assert.equal(win.m.won, true);
 });
 test('Pinball: la bola no se sale ni se atasca, caerse quita una vida y derribar a todos gana', async () => {
-  const { makePinball, pinPoints, pinStars, PLAN, CAVES, W, TOP, LIVES, SAVE } = await import('../public/js/flipper.js');
+  const { makePinball, layout, pinPoints, pinStars, PLAN, CAVES, W, WIDE, LIVES, SAVE } = await import('../public/js/flipper.js');
   assert.equal(PLAN.length, 10); assert.equal(CAVES.length, 10); assert.ok(PLAN.every(p => p.n <= 10));
-  for (let lv = 1; lv <= 10; lv++) { const m = makePinball(lv, 'a' + lv); let on = 0; for (let t = 0; t < 60 * 90 && !m.over; t++) { if (m.mode === 'ready') m.launch(); const near = m.ball.z > 6 && m.ball.vz > 0; on = near ? on + 1 : 0; m.flip(-1, on > 0 && on < 14); m.flip(1, on > 0 && on < 14); m.tick(1 / 60); assert.ok(Math.abs(m.ball.x) < W + 0.2 && m.ball.z > TOP - W - 0.2, `nivel ${lv}`); assert.ok(m.slimes.every(s => Math.hypot(s.x, Math.min(0, s.z - TOP)) < W)); } assert.ok(m.kills > 0, `nivel ${lv}`); }
+  for (let lv = 1; lv <= 10; lv++) { let kills = 0; for (const seed of ['a', 'b', 'c']) { const m = makePinball(lv, seed + lv); let on = 0; for (let t = 0; t < 60 * 90 && !m.over; t++) { if (m.mode === 'ready') m.launch(); const near = m.ball.z > 6 && m.ball.vz > 0; on = near ? on + 1 : 0; m.flip(-1, on > 0 && on < 14); m.flip(1, on > 0 && on < 14); m.tick(1 / 60); assert.ok(Math.abs(m.ball.x) < (m.map.exits.length ? WIDE : W) + 0.2 && m.ball.z > m.map.top - 0.2, `nivel ${lv}`); assert.ok(m.slimes.every(s => Math.abs(s.x) < WIDE && s.z > m.map.top)); } kills += m.kills; } assert.ok(kills > 2, `nivel ${lv}`); }
   const d = makePinball(1, 'b'); assert.ok(d.launch()); assert.equal(d.launch(), false); Object.assign(d.ball, { x: 0, z: 9, vx: 0, vz: 9 }); d.tick(0.1); assert.equal(d.lives, LIVES); assert.equal(d.mode, 'ready'); // recién lanzado no pierde vida
   d.launch(); d.save = 0; Object.assign(d.ball, { x: 0, z: 9, vx: 0, vz: 9 }); d.tick(0.1); assert.equal(d.lives, LIVES - 1); assert.ok(SAVE > 0);
   const f = makePinball(1, 'c'); f.launch(); f.slimes.length = 0; Object.assign(f.ball, { x: 1.7, z: 6.3, vx: 0, vz: 3 }); f.flip(1, true); f.tick(0.05); assert.ok(f.ball.vz < -6, 'el cofre lanza la bola hacia arriba');
   const k = makePinball(1, 'd'); let end = false; for (let i = 0; i < 4000 && !k.over; i++) { if (k.mode === 'ready') k.launch(); const s = k.slimes[0]; if (s && i % 20 === 0) Object.assign(k.ball, { x: s.x, z: s.z + 1.8, vx: 0, vz: -12 }); for (const e of k.tick(1 / 60)) end ||= e.e === 'end'; } assert.ok(k.done && end && k.kills === k.total); assert.ok(pinStars(k) >= 1);
   assert.ok(pinPoints(10, { kills: 10, total: 10, lives: 3, gems: 99, done: true }) <= 900); assert.equal(pinStars({ done: false, lives: 2 }), 0);
+});
+test('Pinball: la mesa crece con el nivel, no hay piezas encimadas y cada salida lateral tiene su cofre', async () => {
+  const { makePinball, layout, LIVES, SHIELD } = await import('../public/js/flipper.js'); let last = 0, parts = 0;
+  for (let lv = 1; lv <= 10; lv++) {
+    const m = layout(lv), solid = [...m.pegs.map(p => [...p, 0.6]), ...m.pads.map(p => [...p, 1]), ...m.gates.map(p => [...p, 1]), ...m.bells.map(p => [...p, 0.8]), ...m.bars.map(b => [b.x, b.z, 2.05]), [m.ring.x, m.ring.z, 2.4]];
+    assert.ok(m.grown >= last, `nivel ${lv}`); last = m.grown; assert.ok(solid.length >= parts || lv === 4, `nivel ${lv}`); parts = solid.length;
+    solid.forEach((a, i) => solid.slice(i + 1).forEach(b => assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) > a[2] + b[2], `nivel ${lv}`)));
+    const w = makePinball(lv, 'p'); assert.equal(w.arms.length, 2 + m.exits.length); for (const e of m.exits) assert.ok(w.arms.some(a => a.side === e.s && a.z === e.z));
+  }
+  assert.equal(layout(1).exits.length, 0); assert.ok(layout(3).exits.length >= 1); assert.ok(layout(10).exits.length > layout(5).exits.length);
+  const drop = shield => { const w = makePinball(5, 'q'), e = w.map.exits[0]; w.launch(); w.save = 0; w.slimes.length = 0; w.shield = shield; Object.assign(w.ball, { x: e.s * 8, z: e.z + 0.6, vx: 0, vz: 9 }); w.tick(0.1); w.tick(0.1); w.tick(0.1); return w; };
+  assert.equal(drop(0).lives, LIVES - 1); const safe = drop(SHIELD); assert.equal(safe.lives, LIVES); assert.ok(safe.ball.vz < 0);
 });

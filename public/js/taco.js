@@ -34,11 +34,10 @@ function furniture(felt) {
 
 export function playPool({ el, seed, level, avatar, onScore, onEnd, onQuit }) {
   const foe = FOES[level - 1], foeKey = `avatar:${foe.id}${foe.id === avatar ? ':2' : ''}`, w = makeTable(level, seed), C = FELTS[foe.felt];
-  let state = 'wait', a = 0, p = 0, time = 0, cpu = null, cheer = 0, strike = 0, stop = false; const keys = new Set();
+  let state = 'wait', a = 0, p = 0, time = 0, cpu = null, cheer = 0, strike = 0, stop = false, shotAt = null; const keys = new Set();
   const s = open3d({ el, cls: 'g-pool', label: 'Mesa de billar vista desde arriba', sky: C.sky, onQuit, tick, resize, key, span: 19, sun: [-8, 22, 6],
-    bar: `<i class="gapx"></i><span class="tag vs2" role="status" aria-label="Bolas metidas"><span class="pz me">${img('avatar:' + avatar, 96)}</span><b class="a">0</b><i>-</i><b class="b">0</b><span class="pz foe">${img(foeKey, 96)}</span></span><i class="gapx"></i>`, how: 'Gira el taco arrastrando sobre la mesa' });
-  $('.game', el).insertAdjacentHTML('beforeend', `<div class="pw off" role="slider" tabindex="0" aria-label="Fuerza del tiro" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i><span>Jala y suelta</span></div>`);
-  const { scene, cam, fx } = s, bar = $('.pw', el); scene.add(furniture(foe.felt));
+    bar: `<i class="gapx"></i><span class="tag vs2" role="status" aria-label="Bolas metidas"><span class="pz me">${img('avatar:' + avatar, 96)}</span><b class="a">0</b><i>-</i><b class="b">0</b><span class="pz foe">${img(foeKey, 96)}</span></span><i class="gapx"></i>`, how: 'Arrastra hacia atrás y suelta para golpear' });
+  const { scene, cam, fx } = s; scene.add(furniture(foe.felt));
   const discs = w.balls.map(b => { const o = b.kind === 9 ? poolBall(R, '#ffffff') : poolBall(R, TONES[b.kind ? b.n : 7], b.kind === -1, !b.kind); o.rotation.set(0.9 + b.id, b.id * 2.1, 0.7); o.position.set(b.x, R, b.z); scene.add(o); return o; });
 
   /* ayudas de puntería */
@@ -57,7 +56,7 @@ export function playPool({ el, seed, level, avatar, onScore, onEnd, onQuit }) {
   function spot(c, d) { const e = Math.min(d.x ? (c.x + Math.sign(d.x) * (WOOD + 0.9)) / d.x : 1e9, d.z ? (c.z + Math.sign(d.z) * (WOODZ + 0.9)) / d.z : 1e9); return e <= 6.1 ? Math.max(3.7, e) : 4.5; }
   const turnTo = (o, to, dt, k = 10) => { let d = to - o.rotation.y; d = (((d + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - Math.PI; o.rotation.y += d * Math.min(1, dt * k); };
   function pose(u, busy, joy, dt) {
-    const c = w.balls[0], d = way(a), look = Math.atan2(cam.position.x, cam.position.z); let x = u.home.x, z = u.home.z, face;
+    const c = state === 'roll' ? shotAt : w.balls[0], d = way(a), look = Math.atan2(cam.position.x, cam.position.z); let x = u.home.x, z = u.home.z, face;
     if (busy) { const D = spot(c, d); face = Math.atan2(d.x, d.z); let n = look - face; n = (((n + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - Math.PI; if (Math.abs(n) < 2.7 && Math.abs(n) > 0.15) u.hand = Math.sign(n); x = c.x - d.x * D + Math.cos(a) * 0.95 * u.hand; z = c.z - d.z * D + Math.sin(a) * 0.95 * u.hand; face += u.hand * Math.min(1.15, Math.abs(n)); } else face = look;
     const o = u.o.position, k = Math.min(1, dt * 8), far = Math.hypot(x - o.x, z - o.z); o.x += (x - o.x) * k; o.z += (z - o.z) * k; const ax = Math.abs(o.x), az = Math.abs(o.z), ground = ax < W + 0.4 && az < L + 0.4 ? 0 : ax < WOOD + 0.4 && az < WOODZ + 0.4 ? 0.46 : LOW;
     o.y += (ground + Math.min(1.8, far * 0.5) + (joy && !calm() ? Math.abs(Math.sin(time * 9)) * 1 : 0) - o.y) * Math.min(1, dt * 14); turnTo(u.man, face, dt); u.man.rotation.x += ((busy && state !== 'strike' ? 0.16 : 0) - u.man.rotation.x) * k;
@@ -70,16 +69,17 @@ export function playPool({ el, seed, level, avatar, onScore, onEnd, onQuit }) {
   function resize() {
     const wide = s.W > s.H * 1.05, pts = []; for (const x of [-WOOD - 0.3, WOOD + 0.3]) for (const z of [-WOODZ, WOODZ]) pts.push(new T.Vector3(x, 0, z));
     if (wide) pts.push(new T.Vector3(-W, 0.9, -L - 3), new T.Vector3(W, LOW, L + 4)); else pts.push(new T.Vector3(-3, 1.2, -L - 3), new T.Vector3(3, LOW, L + 3.9));
-    frameAll(cam, pts, wide ? Math.PI / 2 : 0, wide ? 0.95 : 0.76, wide ? [-1 + 24 / s.W, 1 - (2 * 84) / s.W, -1 + (2 * 50) / s.H, 1 - (2 * 58) / s.H] : [-0.985, 0.985, -1 + (2 * 84) / s.H, 1 - (2 * 108) / s.H]);
+    frameAll(cam, pts, wide ? Math.PI / 2 : 0, wide ? 0.95 : 0.76, wide ? [-1 + 24 / s.W, 1 - 24 / s.W, -1 + (2 * 50) / s.H, 1 - (2 * 58) / s.H] : [-0.985, 0.985, -1 + (2 * 20) / s.H, 1 - (2 * 108) / s.H]);
   }
   const how = t => { const q = $('.how', el); q.textContent = t; q.classList.remove('out'); };
   const marks = () => { $('.vs2 .a', el).textContent = w.count(1); $('.vs2 .b', el).textContent = w.count(-1); };
   const sum = () => ({ mine: w.count(1), left: w.total - w.count(-1), total: w.total, won: !!w.won }), report = () => onScore?.({ score: poolPoints(level, { ...sum(), won: false }), correct: w.count(1), total: w.total, ms: Math.round(w.t * 1000) });
-  const power = v => { p = v; bar.style.setProperty('--p', v); bar.setAttribute('aria-valuenow', Math.round(v * 100)); bar.classList.toggle('on', v > 0); };
+  /** La línea de tiro pasa de blanca a amarilla y a roja según la fuerza. */
+  const mild = new T.Color('#ffffff'), warm = new T.Color('#ffd23d'), hot = new T.Color('#ff4d2e'), power = v => { p = v; line.material.color.copy(v < 0.5 ? mild : warm).lerp(v < 0.5 ? warm : hot, (v * 2) % 1 || (v ? 1 : 0)); };
   /** Empieza el turno de quien toque. */
   function turn() {
-    const mine = w.turn > 0, black = w.goal() === 0, two = w.shots > 1 ? '. Tienes 2 tiros' : ''; power(0); time = 0; $('.pz.me', el).classList.toggle('on', mine); $('.pz.foe', el).classList.toggle('on', !mine); bar.classList.toggle('off', !mine);
-    if (mine) { state = 'aim'; const q = w.balls.filter(b => !b.in && w.legal(b)).map(b => ({ x: b.x, z: b.z, d: Math.hypot(b.x - w.balls[0].x, b.z - w.balls[0].z) + (trace(w.balls, Math.atan2(b.x - w.balls[0].x, -(b.z - w.balls[0].z))).hit === b ? 0 : 99) })).sort((x, y) => x.d - y.d)[0], c = w.balls[0]; a = w.hits ? Math.atan2(q.x - c.x, -(q.z - c.z)) : 0; how(w.hits ? (black ? `Solo te falta la negra${two}` : `Tu turno: mete las lisas${two}`) : 'Arrastra en la mesa para apuntar y jala la barra para tirar'); } else { state = 'think'; how(`Turno de ${foe.name}: va por ${black ? 'la negra' : 'las rayadas'}`); cpu = null; }
+    const mine = w.turn > 0, black = w.goal() === 0, two = w.shots > 1 ? '. Tienes 2 tiros' : ''; power(0); time = 0; $('.pz.me', el).classList.toggle('on', mine); $('.pz.foe', el).classList.toggle('on', !mine);
+    if (mine) { state = 'aim'; const q = w.balls.filter(b => !b.in && w.legal(b)).map(b => ({ x: b.x, z: b.z, d: Math.hypot(b.x - w.balls[0].x, b.z - w.balls[0].z) + (trace(w.balls, Math.atan2(b.x - w.balls[0].x, -(b.z - w.balls[0].z))).hit === b ? 0 : 99) })).sort((x, y) => x.d - y.d)[0], c = w.balls[0]; a = w.hits ? Math.atan2(q.x - c.x, -(q.z - c.z)) : 0; how(w.hits ? (black ? `Solo te falta la negra${two}` : `Tu turno: mete las lisas${two}`) : 'Arrastra el dedo hacia atrás y suelta para golpear'); } else { state = 'think'; how(`Turno de ${foe.name}: va por ${black ? 'la negra' : 'las rayadas'}`); cpu = null; }
   }
   const FOUL = { blanca: 'Entró la blanca', negra: 'La negra va al final', nada: 'No tocó ninguna bola', otra: 'Tocó otra bola primero' };
   const ON = {
@@ -90,7 +90,7 @@ export function playPool({ el, seed, level, avatar, onScore, onEnd, onQuit }) {
     over({ won }) { state = 'over'; time = 0; s.say(won ? '¡Ganaste!' : `Ganó ${foe.name}`, won ? 'good' : 'bad', null, '44%'); sound(won ? 'win' : 'lose'); if (won) { cheer = 9; burst($('.game', el), { n: 50, y: 0.4 }); } guide(false); s.later(finish, 1700); },
   };
   function finish() { if (stop) return; stop = true; const q = sum(); onEnd({ points: poolPoints(level, q), correct: q.mine, total: q.total, ms: Math.round(w.t * 1000), log: [], done: q.won, stars: poolStars(q), against: w.count(-1), rival: foe.name }); }
-  function shoot() { if (p < MIN) return power(0); state = 'strike'; strike = p; time = 0; bar.classList.add('off'); }
+  function shoot() { if (p < MIN) return power(0); state = 'strike'; strike = p; time = 0; }
 
   const axis = new T.Vector3();
   function tick(dt) {
@@ -100,24 +100,21 @@ export function playPool({ el, seed, level, avatar, onScore, onEnd, onQuit }) {
     else if (state === 'think') { // el rival gira, jala el taco y tira
       if (!cpu) { cpu = w.plan(); cpu.from = a; let d = cpu.a - a; d = (((d + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - Math.PI; cpu.by = d; }
       const k = Math.min(1, time / 1), g = k * k * (3 - 2 * k); a = cpu.from + cpu.by * g; if (time > 1.15) p = cpu.p * Math.min(1, (time - 1.15) / 0.5); if (time > 1.8) { strike = cpu.p; a = cpu.a; state = 'strike'; time = 0; }
-    } else if (state === 'strike') { const k = Math.min(1, time / 0.08); p = strike * (1 - k) - k * 0.04; if (k === 1) { w.shoot(a, strike); sound(strike > 0.7 ? 'crack' : 'clack'); navigator.vibrate?.(20); state = 'roll'; time = 0; bar.style.setProperty('--p', 0); bar.classList.remove('on'); } }
+    } else if (state === 'strike') { const k = Math.min(1, time / 0.08); p = strike * (1 - k) - k * 0.04; if (k === 1) { shotAt = { x: w.balls[0].x, z: w.balls[0].z }; w.shoot(a, strike); sound(strike > 0.7 ? 'crack' : 'clack'); navigator.vibrate?.(20); state = 'roll'; time = 0; } }
     for (const e of w.tick(state === 'wait' ? 0 : dt)) ON[e.e]?.(e);
     w.balls.forEach((b, i) => {
       const o = discs[i]; if (b.in) { b.fall = (b.fall || 0) + dt * 4; const k = Math.min(1, b.fall), h = b.hole || HOLES[0]; o.visible = k < 1; o.position.x += (h.x - o.position.x) * Math.min(1, dt * 14); o.position.z += (h.z - o.position.z) * Math.min(1, dt * 14); o.position.y = R + 0.3 - k * 0.3; o.scale.setScalar(Math.max(0.01, 1 - k * 0.7)); return; }
       o.visible = true; o.scale.setScalar(1); const dx = b.x - o.position.x, dz = b.z - o.position.z, d = Math.hypot(dx, dz); o.position.set(b.x, R, b.z); if (d > 1e-4 && d < 3) o.rotateOnWorldAxis(axis.set(dz / d, 0, -dx / d), d / R);
     });
-    guide(state === 'aim'); const busy = state !== 'roll' && state !== 'rest' && state !== 'over' && state !== 'wait' || (state === 'roll' && time < 0.35); pose(me, busy && w.turn > 0, cheer > 0, dt); pose(him, busy && w.turn < 0, state === 'over' && !w.won, dt);
+    guide(state === 'aim'); const busy = state !== 'roll' && state !== 'rest' && state !== 'over' && state !== 'wait' || (state === 'roll' && time < 0.3); pose(me, busy && w.turn > 0, cheer > 0, dt); pose(him, busy && w.turn < 0, state === 'over' && !w.won, dt);
   }
 
-  /* mandos: arrastrar gira el taco alrededor de la blanca, tocar apunta a ese punto y la barra da la fuerza */
-  let hold = null, grab = null; const { cv } = s, toward = q => Math.atan2(q.x - w.balls[0].x, -(q.z - w.balls[0].z));
-  s.onpause = () => { hold = null; keys.clear(); if (grab) { grab = null; power(0); } }; s.live = () => state !== 'over';
-  cv.onpointerdown = e => { if (state !== 'aim' || hold) return; const q = s.spot(e); hold = { id: e.pointerId, a: toward(q), x: e.clientX, y: e.clientY, far: false }; try { cv.setPointerCapture(e.pointerId); } catch { /* sin captura */ } };
-  cv.onpointermove = e => { if (hold?.id !== e.pointerId || state !== 'aim') return; if (!hold.far && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) < 6) return; hold.far = true; const q = s.spot(e), to = toward(q), d = Math.hypot(q.x - w.balls[0].x, q.z - w.balls[0].z); let n = to - hold.a; n = (((n + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - Math.PI; a += n * Math.min(1, d / 3); hold.a = to; };
-  cv.onpointerup = cv.onpointercancel = e => { if (hold?.id !== e.pointerId) return; if (!hold.far && state === 'aim' && e.type === 'pointerup') { a = toward(s.spot(e)); sound('tap'); } hold = null; };
-  bar.onpointerdown = e => { if (state !== 'aim') return; e.preventDefault(); grab = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { bar.setPointerCapture(e.pointerId); } catch { /* sin captura */ } };
-  bar.onpointermove = e => { if (grab?.id !== e.pointerId) return; const b = bar.getBoundingClientRect(), tall = b.height > b.width; power(Math.max(0, Math.min(1, tall ? (e.clientY - grab.y) / (Math.min(b.height, 260) * 0.72) : Math.abs(e.clientX - grab.x) / (b.width * 0.62)))); };
-  bar.onpointerup = e => { if (grab?.id !== e.pointerId) return; grab = null; if (state === 'aim') shoot(); }; bar.onpointercancel = () => { grab = null; power(0); };
+  /* mandos: el dedo jala el taco hacia atrás desde cualquier punto; la dirección apunta y la distancia da la fuerza */
+  let hold = null; const { cv } = s, DEAD = 14;
+  s.onpause = () => { hold = null; keys.clear(); if (state === 'aim') power(0); }; s.live = () => state !== 'over';
+  cv.onpointerdown = e => { if (state !== 'aim' || hold) return; hold = { id: e.pointerId, x: e.clientX, y: e.clientY, q: s.spot(e) }; try { cv.setPointerCapture(e.pointerId); } catch { /* sin captura */ } };
+  cv.onpointermove = e => { if (hold?.id !== e.pointerId || state !== 'aim') return; const d = Math.hypot(e.clientX - hold.x, e.clientY - hold.y); if (d < DEAD) return power(0); const q = s.spot(e); a = Math.atan2(hold.q.x - q.x, -(hold.q.z - q.z)); power(Math.max(MIN, Math.min(1, (d - DEAD) / Math.min(210, Math.min(s.W, s.H) * 0.48)))); };
+  cv.onpointerup = e => { if (hold?.id !== e.pointerId) return; hold = null; if (state === 'aim') shoot(); }; cv.onpointercancel = e => { if (hold?.id === e.pointerId) { hold = null; if (state === 'aim') power(0); } };
   const KEY = { ArrowLeft: 'l', a: 'l', A: 'l', ArrowRight: 'r', d: 'r', D: 'r', ArrowUp: 'u', w: 'u', W: 'u', ArrowDown: 'd', s: 'd', S: 'd', Shift: 'fine' };
   function key(k, down) { if (k === ' ' || k === 'Enter') { if (down && state === 'aim' && p >= MIN) shoot(); return true; } const q = KEY[k]; if (!q) return false; if (down) keys.add(q); else keys.delete(q); return q !== 'fine'; }
 

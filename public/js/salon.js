@@ -27,6 +27,15 @@ export const gem = (c = '#ffb04a') => group(mesh(cone(0.36, 0.44, 4), c, [0, 0.2
 export const bench = (skull, c = '#c4475c') => group([-0.85, 0.85].map(z => mesh(chip(0.5, 0.5, 0.2, 0.03), '#5b3a3f', [0, 0.25, z])), mesh(chip(0.74, 0.2, 2.6, 0.04), '#7a4a45', [0, 0.58, 0]), mesh(chip(0.84, 0.2, 1.7, 0.05), c, [0, 0.68, 0]), skull && group(mesh(ball(0.34, 1), '#ffe2b0', [0, 1.05, 0]), mesh(chip(0.34, 0.2, 0.26, 0.04), '#ffe2b0', [0, 0.84, 0.18]), [-1, 1].map(s => mesh(ball(0.1, 1), '#39274d', [s * 0.13, 1.05, 0.29]))));
 export const torch = () => { const f = group(mesh(cone(0.26, 0.7, 6), '#ff8a1f', [0, 0.3, 0]), mesh(cone(0.15, 0.44, 6), '#ffe066', [0, 0.22, 0.14])), g = group(mesh(cyl(0.12, 0.08, 0.8, 6), '#6b4038', [0, -0.3, 0]), mesh(cyl(0.22, 0.14, 0.2, 8), '#39274d', [0, 0.06, 0]), at(f, [0, 0.12, 0])); g.fire = f; return g; };
 
+export const pillar = (c, band) => group(mesh(cyl(0.62, 0.7, 0.3, 8), c, [0, 0.15, 0]), mesh(cyl(0.46, 0.52, 1, 8), c, [0, 0.75, 0]), mesh(cyl(0.56, 0.5, 0.22, 8), band, [0, 1.3, 0]), mesh(cyl(0.36, 0.52, 0.16, 8), c, [0, 1.48, 0]));
+/** Campana de cristal: al golpearla se cierran las salidas laterales. */
+export function bell() { const top = group(mesh(new T.OctahedronGeometry(0.62, 0), '#7df0ff', [0, 1.15, 0], [], 1), mesh(new T.OctahedronGeometry(0.3, 0), '#e8fdff', [0, 1.3, 0.36])), glow = mesh(cyl(0.98, 0.98, 0.06, 18), '#7df0ff', [0, 0.05, 0]), g = group(glow, mesh(cyl(0.5, 0.66, 0.5, 8), '#4a5a86', [0, 0.25, 0]), mesh(cyl(0.58, 0.5, 0.14, 8), '#ffd35c', [0, 0.55, 0]), top); g.top = top; g.glow = glow; return g; }
+/** Aspas que giran sobre un eje. */
+export const blades = len => group(mesh(chip(len * 2 + 0.4, 0.5, 0.46, 0.1), '#e5563f', [0, 0.62, 0]), [-1, 1].map(s => mesh(chip(0.55, 0.56, 0.54, 0.1), '#ffe2b0', [s * (len - 0.05), 0.62, 0])), mesh(cyl(0.4, 0.48, 1, 10), '#39274d', [0, 0.5, 0]), mesh(ball(0.3, 1), '#ffd35c', [0, 1.05, 0]));
+/** Rampa de impulso con tres flechas hacia arriba de la mesa. */
+export function pad() { const marks = [0, 1, 2].map(i => at(group([-1, 1].map(s => mesh(chip(0.62, 0.1, 0.24, 0.03), '#ffe14d', [s * 0.22, 0, 0.1], [0, s * 0.7, 0]))), [0, 0.15, 0.52 - i * 0.5])), g = group(mesh(chip(1.7, 0.12, 2, 0.05), '#2f3f8f', [0, 0.05, 0]), marks); g.marks = marks; return g; }
+export function gate() { const swirl = group([0, 1, 2, 3].map(i => at(group(mesh(chip(0.62, 0.07, 0.24, 0.03), i % 2 ? '#7df0ff' : '#d6b8ff', [0.42, 0, 0], [0, 0.5, 0])), [0, 0.13, 0], [0, (i * Math.PI) / 2, 0]))), g = group(mesh(cyl(1.02, 1.08, 0.12, 18), '#ffffff', [0, 0.05, 0]), mesh(cyl(0.88, 0.88, 0.05, 18), '#5a2fb0', [0, 0.11, 0]), swirl); g.swirl = swirl; return g; }
+
 const rack = () => group([[0, 0, 7], [-0.66, -1.14, 0], [0.66, -1.14, 2]].map(([x, y, i], k) => at(group(poolBall(0.66, TONES[i], k === 2, i === 7)), [x, y, k ? 0.3 : 0], [0.5, 0.5 - k * 0.5, 0.35])));
 const stick = s => at(taco(), [0, 0, 0], [0, 0, 0], s);
 register({
